@@ -45,8 +45,14 @@ covariates (Benjamini–Hochberg FDR).
 
 Follows association hits into causal genetics by integrating pQTL/mQTL with trait GWAS.
 
-- `run_coloc.R` — Bayesian colocalization (`coloc`) of pQTL/mQTL vs trait GWAS,
-  with chr:pos matching and allele harmonization (exact / flipped / excluded)
+- `01_run_coloc.R` — Bayesian colocalization (`coloc.abf`) of one exposure
+  (pQTL/mQTL) against every locus "trunk" file of an outcome trait, with chr:pos
+  matching and allele harmonization (exact / flipped with beta+EAF correction /
+  excluded); loci lacking overlap or a genome-wide-significant SNP in both
+  datasets are skipped and logged
+- `03_run_smr_exposure.sh` — SMR + HEIDI for each coloc-positive locus (LSF job
+  array or standalone); builds a per-exposure `.esd`/BESD in a cis window and
+  runs the `smr` toolkit against the reference panel and trait GWAS
 - `analyze_smr_heidi_overlap.R` — overlap of SMR/HEIDI signals with association results (FDR)
 - `analyze_cross_trait.R` — cross-trait SMR sharing
 - `build_tier_list.py` — tier candidates by evidence strength
