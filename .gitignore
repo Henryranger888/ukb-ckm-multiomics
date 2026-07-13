@@ -1,0 +1,38 @@
+# -------- UK Biobank data must NEVER be committed --------
+# Individual-level UKB data is released under a Material Transfer Agreement.
+# This repository contains code only. Keep all data local.
+*.csv
+*.tsv
+*.parquet
+*.txt.gz
+*.RData
+*.rds
+*.feather
+
+# Results / figures
+*.png
+*.pdf
+*.jpg
+*.svg
+*.xlsx
+results/
+exports/
+outputs/
+
+# Environments
+ukb_venv/
+venv/
+.venv/
+__pycache__/
+*.pyc
+.Rhistory
+.RData
+.Rproj.user/
+renv/library/
+
+# OS / editor
+.DS_Store
+._*
+.vscode/
+*.code-workspace
+*.log
