@@ -7,7 +7,7 @@ panel of cardiometabolic traits.
 
 ```
 association ──► genetics (coloc / SMR) ──► figures
- (linear/Cox)     (candidate tiering, hubs)   (R / Python)
+ (linear/Cox)     (SMR/HEIDI, cross-trait)    (R / Python)
 ```
 
 > **Data availability.** This repository contains **code only**. No
@@ -26,7 +26,7 @@ association ──► genetics (coloc / SMR) ──► figures
 | Stage | Directory | What it does |
 |------|-----------|--------------|
 | 1 | [`01_association_analysis/`](01_association_analysis) | Linear (continuous) and Cox (time-to-event) omics–trait association — Python |
-| 2 | [`02_genetics_coloc_smr/`](02_genetics_coloc_smr) | Colocalization, SMR/HEIDI overlap, candidate tiering, hub scoring — R / Python |
+| 2 | [`02_genetics_coloc_smr/`](02_genetics_coloc_smr) | Colocalization, SMR/HEIDI, association overlap, cross-trait sharing — R / Python |
 | 3 | [`03_figures/`](03_figures) | Manuscript figures — R / Python |
 
 ### 1 · Association analysis (Python)
@@ -40,7 +40,7 @@ clinical factors).
 - `linear_regression.py` — OLS for a continuous outcome: `outcome ~ feature + covariates` (per-SD beta)
 - `cox_regression.py` — Cox proportional-hazards for time-to-event: `Surv(time, event) ~ feature + covariates` (per-SD HR, `lifelines`)
 
-### 2 · Genetics: colocalization, SMR/HEIDI, tiering, hubs (R / Python)
+### 2 · Genetics: colocalization, SMR/HEIDI, overlap (R / Python)
 
 Follows association hits into causal genetics by integrating pQTL/mQTL with trait GWAS.
 
@@ -54,8 +54,6 @@ Follows association hits into causal genetics by integrating pQTL/mQTL with trai
   runs the `smr` toolkit against the reference panel and trait GWAS
 - `analyze_smr_heidi_overlap.R` — overlap of SMR/HEIDI signals with association results (FDR)
 - `analyze_cross_trait.R` — cross-trait SMR sharing
-- `build_tier_list.py` — tier candidates by evidence strength
-- `build_hub_scores.py` — multi-trait "hub" scoring of prioritized proteins
 
 ### 3 · Figures (R / Python)
 
