@@ -1,8 +1,7 @@
-# UK Biobank Kidney Multi-Omics Analysis
+# UK Biobank CKM Multi-Omics Analysis
 
 Analysis code for a UK Biobank (UKB) study linking the **plasma proteome (Olink)**
-and **NMR metabolome** to **kidney function** — cross-sectional eGFR and
-longitudinal eGFR decline (eGFR slope) — and following the leading candidates
+and **NMR metabolome** to **CKM** — following the leading candidates
 through to **genetic causal inference** (colocalization and SMR/HEIDI) across a
 panel of cardiometabolic traits.
 
@@ -13,7 +12,6 @@ association ──► genetics (coloc / SMR) ──► figures + tables
 
 > **Data availability.** This repository contains **code only**. No
 > individual-level UK Biobank data, derived phenotypes, or results are included.
-> UKB data are available to approved researchers under a Material Transfer
 > Agreement via the [UK Biobank Access Management System](https://www.ukbiobank.ac.uk/).
 > All hard-coded file paths have been replaced with the placeholder
 > `/path/to/data` — set this to your own local data root before running.
@@ -29,7 +27,6 @@ association ──► genetics (coloc / SMR) ──► figures + tables
 | 1 | [`01_association_analysis/`](01_association_analysis) | Linear (continuous) and Cox (time-to-event) omics–trait association — Python |
 | 2 | [`02_genetics_coloc_smr/`](02_genetics_coloc_smr) | Colocalization, SMR/HEIDI overlap, candidate tiering, hub scoring — R / Python |
 | 3 | [`03_figures/`](03_figures) | Manuscript figures — R / Python |
-| 4 | [`04_tables/`](04_tables) | Baseline characteristics and supplementary tables — Python |
 
 ### 1 · Association analysis (Python)
 
@@ -61,16 +58,11 @@ Follows association hits into causal genetics by integrating pQTL/mQTL with trai
 
 ### 3 · Figures (R / Python)
 
-Volcano, Miami/Manhattan, forest, UpSet, Venn, protein–metabolite correlation,
+Miami/Manhattan, forest, UpSet, Venn, protein–metabolite correlation,
 hub lollipops/networks, genome ideograms/phenograms, and LocusZoom-style
 regional plots. File names map to manuscript figure panels (e.g. `figure5A_*`,
 `figure5B_*`, `figure5C_forest.R`, `figure7_phenogram.R`).
 
-### 4 · Tables (Python)
-
-- `create_baseline_table.py` — Table 1 baseline characteristics
-- `create_table2_kidney_genetics.py` — kidney genetics table
-- `create_supplementary_tables.py`, `create_supplementary_smr_coloc.py` — supplementary tables (`openpyxl`)
 
 ---
 
