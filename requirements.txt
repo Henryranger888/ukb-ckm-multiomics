@@ -1,14 +1,10 @@
-# Python dependencies for the UKB kidney multi-omics pipeline
+# Python dependencies for the UKB CKM multi-omics analysis
 # Tested with Python 3.14. Versions below are those used for the analysis;
 # newer patch releases are generally compatible.
 
 pandas==3.0.0
 numpy==2.4.1
-scipy==1.17.0
-statsmodels==0.14.6
+statsmodels==0.14.6        # OLS + Benjamini-Hochberg FDR
 lifelines==0.30.0          # Cox proportional-hazards models
-matplotlib==3.10.8
-matplotlib-venn==1.1.2
-upsetplot>=0.9.0
-openpyxl==3.1.5            # writing supplementary .xlsx tables
-requests>=2.31.0          # LocusZoom / annotation API calls
+matplotlib==3.10.8         # LocusZoom-style regional plots
+requests>=2.31.0           # annotation / LocusZoom API calls

@@ -1,50 +1,30 @@
-# Conda environment for the UKB kidney multi-omics pipeline.
+# Conda environment for the UKB CKM multi-omics analysis.
 # Bundles both the Python and R toolchains used across the repository.
 #
 #   conda env create -f environment.yml
-#   conda activate ukb-kidney-multiomics
+#   conda activate ukb-ckm-multiomics
 #
 # The R package `coloc` is not on conda; install it from within R after
 # creating the environment:
 #   install.packages("coloc")
 #
-name: ukb-kidney-multiomics
+name: ukb-ckm-multiomics
 channels:
   - conda-forge
-  - bioconda
 dependencies:
   # --- Python ---
   - python=3.14
   - pandas=3.0.0
   - numpy=2.4.1
-  - scipy=1.17.0
   - statsmodels=0.14.6
   - lifelines=0.30.0
   - matplotlib=3.10.8
-  - matplotlib-venn=1.1.2
-  - upsetplot
-  - openpyxl=3.1.5
   - requests
   # --- R ---
   - r-base>=4.3
   - r-tidyverse
   - r-data.table
-  - r-dplyr
-  - r-tidyr
-  - r-readr
-  - r-readxl
-  - r-ggplot2
-  - r-ggrepel
-  - r-ggtext
   - r-cowplot
   - r-patchwork
-  - r-igraph
-  - r-circlize
-  - r-corrplot
-  - r-jsonlite
-  - r-httr
-  - r-ragg
-  - r-upsetr
-  - r-venndiagram
-  - bioconductor-complexheatmap
+  - r-ggrepel
   # coloc installed separately from R (see header note)

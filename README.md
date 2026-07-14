@@ -6,12 +6,13 @@ through to **genetic causal inference** (colocalization and SMR/HEIDI) across a
 panel of cardiometabolic traits.
 
 ```
-association ──► genetics (coloc / SMR) ──► figures + tables
+association ──► genetics (coloc / SMR) ──► figures
  (linear/Cox)     (candidate tiering, hubs)   (R / Python)
 ```
 
 > **Data availability.** This repository contains **code only**. No
 > individual-level UK Biobank data, derived phenotypes, or results are included.
+> UKB data are available to approved researchers under a Material Transfer
 > Agreement via the [UK Biobank Access Management System](https://www.ukbiobank.ac.uk/).
 > All hard-coded file paths have been replaced with the placeholder
 > `/path/to/data` — set this to your own local data root before running.
@@ -58,10 +59,19 @@ Follows association hits into causal genetics by integrating pQTL/mQTL with trai
 
 ### 3 · Figures (R / Python)
 
-Miami/Manhattan, forest, UpSet, Venn, protein–metabolite correlation,
-hub lollipops/networks, genome ideograms/phenograms, and LocusZoom-style
-regional plots. File names map to manuscript figure panels (e.g. `figure5A_*`,
-`figure5B_*`, `figure5C_forest.R`, `figure7_phenogram.R`).
+Each manuscript figure has its own folder under `03_figures/`, so every panel is
+self-contained:
+
+| Folder | Figure | Script(s) |
+|--------|--------|-----------|
+| `figure2/` | Miami plot — omics-wide | `miami_plots.R` |
+| `figure3/` | Miami plot — kidney (eGFR / UACR) | `miami_plots_kidney_regression.R` |
+| `figure4/` | pQTL regional (LocusZoom) + effect scatter | `locuszoom_plot.py`, `pqtl_effect_scatter.R` |
+| `figure5/5a/` | Longitudinal trajectory (spaghetti) | `figure5A_spaghetti.R` |
+| `figure5/5b/` | Multi-trait hub lollipop | `figure5B_hub_lollipop.R` |
+| `figure5/5c/` | Forest — CTSB, INHBC | `figure5C_forest.R` |
+| `figure6/` | Heatmap | `figure5A_heatmap.R` |
+| `figure7/` | Chromosome lollipop | `chromosome_lollipop.R` |
 
 
 ---
@@ -69,9 +79,8 @@ regional plots. File names map to manuscript figure panels (e.g. `figure5A_*`,
 ## Requirements
 
 - **Python 3.14** — see [`requirements.txt`](requirements.txt)
-  (pandas, numpy, scipy, statsmodels, lifelines, matplotlib, matplotlib-venn, upsetplot, openpyxl)
-- **R ≥ 4.3** — tidyverse, data.table, coloc, ComplexHeatmap, circlize, igraph,
-  UpSetR, VennDiagram, corrplot, cowplot, patchwork, ggrepel, ggtext, ragg
+  (pandas, numpy, statsmodels, lifelines, matplotlib, requests)
+- **R ≥ 4.3** — tidyverse, data.table, coloc, cowplot, patchwork, ggrepel
 - External tools assumed on `PATH` for the genetics stage: PLINK and the
   [SMR](https://yanglab.westlake.edu.cn/software/smr/) toolkit (for the SMR/HEIDI
   inputs consumed here)
@@ -81,7 +90,7 @@ regional plots. File names map to manuscript figure panels (e.g. `figure5A_*`,
 ```bash
 # Conda (Python + R together)
 conda env create -f environment.yml
-conda activate ukb-kidney-multiomics
+conda activate ukb-ckm-multiomics
 
 # or Python only
 python -m venv .venv && source .venv/bin/activate
@@ -100,7 +109,7 @@ install.packages("coloc")
 
 1. Point the placeholder `/path/to/data` at your local UKB data root (an
    environment variable or a top-of-file edit, depending on the script).
-2. Run the stages in numeric order (`01_…` → `04_…`). Scripts are self-contained
+2. Run the stages in numeric order (`01_…` → `03_…`). Scripts are self-contained
    and documented in their headers.
 
 The scripts expect a directory of intermediate CSV/Parquet exports (phenotypes,
