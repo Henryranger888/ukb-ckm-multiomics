@@ -33,13 +33,14 @@ association ──► genetics (coloc / SMR) ──► figures + tables
 
 ### 1 · Association analysis (Python)
 
-Per-omics feature associations, adjusted for age, sex, genetic PCs and clinical
-covariates (Benjamini–Hochberg FDR).
+Each omics feature (protein or metabolite) is tested against an outcome,
+adjusted for a fixed covariate set, with Benjamini–Hochberg FDR across features.
+Two representative templates are provided; the covariates are written as symbols
+(`C1..Ck`) — substitute your study's covariates (e.g. age, sex, genetic PCs,
+clinical factors).
 
-- `run_linear_analysis.py` — linear regression for continuous outcomes (eGFR slope, lipids, BP, BMI)
-- `run_cox_analysis.py` — Cox proportional-hazards for incident disease (`lifelines`)
-- `run_kidney_regression.py`, `run_kidney_cox_nockd.py` — kidney-specific models (with/without prevalent CKD)
-- `run_t2dm_cox.py`, `run_cad_cox_egfr_adjusted.py`, `run_adjusted_analyses.py` — trait-specific and eGFR-adjusted sensitivity models
+- `linear_regression.py` — OLS for a continuous outcome: `outcome ~ feature + covariates` (per-SD beta)
+- `cox_regression.py` — Cox proportional-hazards for time-to-event: `Surv(time, event) ~ feature + covariates` (per-SD HR, `lifelines`)
 
 ### 2 · Genetics: colocalization, SMR/HEIDI, tiering, hubs (R / Python)
 

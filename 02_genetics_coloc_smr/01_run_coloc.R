@@ -118,16 +118,18 @@ for (i in seq_along(trunk_files)) {
   }
 
   # ---- Build coloc datasets ----
-  exp_eaf <- merged$effect_allele_frequency
-  exp_eaf[is.na(exp_eaf) | exp_eaf <= 0 | exp_eaf >= 1] <- 0.5
+  # Do NOT impute missing / out-of-range EAF. A wrong MAF distorts coloc's sdY
+  # estimate (sdY is derived from MAF, N and varbeta when not supplied), so any
+  # variant with EAF that is NA, <=0 or >=1 is left as an invalid MAF here and
+  # dropped by the `valid` filter below rather than forced to 0.5.
+  exp_eaf <- as.numeric(merged$effect_allele_frequency)
   dataset1 <- list(beta = merged$beta_exp, varbeta = merged$standard_error^2,
                    snp = merged$chrpos, position = merged$pos_hg19,
                    type = exposure_type, N = exposure_N,
                    MAF = pmin(exp_eaf, 1 - exp_eaf))
   if (exposure_type == "cc") dataset1$s <- 0.5
 
-  trait_eaf <- merged$EAF_t_harm
-  trait_eaf[is.na(trait_eaf) | trait_eaf <= 0 | trait_eaf >= 1] <- 0.5
+  trait_eaf <- as.numeric(merged$EAF_t_harm)
   dataset2 <- list(beta = merged$beta_t_harm, varbeta = as.numeric(merged$se)^2,
                    snp = merged$chrpos, position = merged$pos,
                    type = trait_type,
