@@ -12,6 +12,7 @@ import matplotlib.pyplot as plt
 import matplotlib.patches as mpatches
 from matplotlib.patches import FancyBboxPatch, Rectangle
 import requests
+import time
 import os
 
 os.chdir("/path/to/data")
@@ -22,6 +23,11 @@ START = 57545789
 END = 58522642
 ANCHOR_SNP = "rs3741414"
 ANCHOR_POS = 57844049
+ANCHOR_VARIANT = "12:57844049_C/T"  # variant1 format for the LD API
+
+# LD is taken from the LocusZoom portaldev API (1000 Genomes EUR reference panel)
+LD_API_BASE = "https://portaldev.sph.umich.edu/api/v1/pair/LD/results/"
+LD_REFERENCE = 1  # 1 = 1000G EUR
 
 # Gene annotations for the region (GRCh37)
 # From Ensembl/UCSC for chr12:57545789-58522642
@@ -112,36 +118,46 @@ def load_and_process_data():
 
     return inhbc, ldl, egfr
 
-def compute_ld_approximation(all_snps_df):
-    """Compute distance-based LD approximation"""
-    print("Computing distance-based LD approximation...")
-    ld_dict = {}
+def fetch_ld_from_api(anchor_variant, chrom, start, end, chunk_size=100000):
+    """Fetch real LD (r2) from the LocusZoom portaldev API in chunks.
 
-    for _, row in all_snps_df.iterrows():
-        snp = row['SNP']
-        pos = row['POS']
-        distance = abs(pos - ANCHOR_POS)
+    Returns a dict keyed by base-pair position -> r2 against the anchor SNP,
+    computed on the 1000 Genomes EUR reference panel. No token required.
+    """
+    print(f"Fetching LD data from LocusZoom API for {anchor_variant}...")
+    print(f"Region: chr{chrom}:{start:,}-{end:,}")
 
-        # LD decay approximation
-        if distance < 5000:
-            r2 = 0.95 - (distance / 5000) * 0.05
-        elif distance < 20000:
-            r2 = 0.9 - (distance - 5000) / 15000 * 0.2
-        elif distance < 50000:
-            r2 = 0.7 - (distance - 20000) / 30000 * 0.3
-        elif distance < 100000:
-            r2 = 0.4 - (distance - 50000) / 50000 * 0.2
-        elif distance < 200000:
-            r2 = 0.2 - (distance - 100000) / 100000 * 0.1
-        elif distance < 500000:
-            r2 = 0.1 - (distance - 200000) / 300000 * 0.08
-        else:
-            r2 = 0.02
+    all_ld = {}
+    current_start = start
 
-        ld_dict[snp] = max(0, r2)
+    while current_start < end:
+        current_end = min(current_start + chunk_size, end)
 
-    ld_dict[ANCHOR_SNP] = 1.0
-    return ld_dict
+        params = {
+            'filter': f"reference eq {LD_REFERENCE} and chromosome2 eq '{chrom}' and position2 ge {current_start} and position2 le {current_end} and variant1 eq '{anchor_variant}'",
+            'limit': 10000
+        }
+
+        try:
+            response = requests.get(LD_API_BASE, params=params, timeout=120)
+            if response.status_code == 200:
+                data = response.json()
+                if 'data' in data and 'position2' in data['data']:
+                    positions = data['data']['position2']
+                    rsquares = data['data']['rsquare']
+                    for i, pos in enumerate(positions):
+                        all_ld[pos] = rsquares[i]
+                    print(f"  Chunk {current_start:,}-{current_end:,}: {len(positions)} variants")
+            else:
+                print(f"  API error for chunk {current_start:,}-{current_end:,}: status {response.status_code}")
+        except Exception as e:
+            print(f"  Exception for chunk {current_start:,}-{current_end:,}: {e}")
+
+        current_start = current_end + 1
+        time.sleep(0.2)  # rate limiting
+
+    print(f"Total LD values retrieved: {len(all_ld)}")
+    return all_ld
 
 def draw_gene_track(ax, genes, start, end):
     """Draw gene annotations"""
@@ -193,7 +209,7 @@ def draw_gene_track(ax, genes, start, end):
     ax.spines['right'].set_visible(False)
     ax.spines['left'].set_visible(False)
 
-def create_locuszoom_plot(inhbc, ldl, egfr, ld_dict, genes):
+def create_locuszoom_plot(inhbc, ldl, egfr, ld_by_pos, genes):
     """Create multi-track LocusZoom plot with gene track"""
 
     # 4 panels: INHBC, LDL, eGFR, Genes
@@ -214,11 +230,12 @@ def create_locuszoom_plot(inhbc, ldl, egfr, ld_dict, genes):
         sizes = []
         for idx, row in df.iterrows():
             snp = row['SNP']
-            if snp == ANCHOR_SNP:
+            pos = row['POS']
+            if snp == ANCHOR_SNP or pos == ANCHOR_POS:
                 colors.append('purple')
                 sizes.append(100)
             else:
-                r2 = ld_dict.get(snp, None)
+                r2 = ld_by_pos.get(pos, None)
                 colors.append(get_ld_color(r2))
                 sizes.append(20)
 
@@ -295,7 +312,7 @@ def create_locuszoom_plot(inhbc, ldl, egfr, ld_dict, genes):
 
     # Main title
     fig.suptitle(f'LocusZoom Plot: Chr{CHR}:{START:,}-{END:,} (GRCh37/hg19)\n'
-                 f'Lead SNP: {ANCHOR_SNP} (position: {ANCHOR_POS:,})',
+                 f'Lead SNP: {ANCHOR_SNP} (position: {ANCHOR_POS:,}) | LD reference: 1000G EUR',
                  fontsize=14, fontweight='bold', y=0.995)
 
     plt.tight_layout(rect=[0, 0, 1, 0.96])
@@ -320,14 +337,15 @@ def main():
     ]).drop_duplicates(subset='SNP')
     print(f"Total unique SNPs: {len(all_snps_df)}")
 
-    # Compute LD
-    ld_dict = compute_ld_approximation(all_snps_df)
+    # Fetch real LD (1000G EUR) from the LocusZoom portaldev API
+    ld_by_pos = fetch_ld_from_api(ANCHOR_VARIANT, CHR, START, END)
+    ld_by_pos[ANCHOR_POS] = 1.0  # anchor vs itself
 
     # Fetch genes
     genes = fetch_genes_ensembl()
 
     # Create plot
-    fig = create_locuszoom_plot(inhbc, ldl, egfr, ld_dict, genes)
+    fig = create_locuszoom_plot(inhbc, ldl, egfr, ld_by_pos, genes)
     print("\nDone!")
 
 if __name__ == "__main__":
