@@ -15,6 +15,10 @@ cross_trait_proteins <- c("AKR1C4", "ANGPTL3", "CD300LG", "CTSB", "GALNT2", "GST
 
 # ============================================================================
 # Load Tier 1 & Tier 2 proteins
+# DATA VERSION NOTE: the published heatmap has 68 proteins. tier3_heidi_pass.csv
+# was regenerated (2026-01-29), adding 4 single-trait proteins (BMP6, C2CD2L ->
+# eGFR; NUDT5, FN1 -> CAD) that give 72 proteins. Use the analysis-freeze snapshot
+# of this file to reproduce the published 68-protein figure exactly.
 # ============================================================================
 tier_data <- read.csv("comprehensive_summary/tier3_heidi_pass.csv") %>%
   filter(omic_type == "proteomics")
