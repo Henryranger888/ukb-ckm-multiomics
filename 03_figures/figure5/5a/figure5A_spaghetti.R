@@ -1,4 +1,4 @@
-# Figure 5A: Spaghetti Network with ALL Tier 1 Proteins
+# Figure 5A: Spaghetti Network of the 13 cross-trait hub proteins
 # Nature-style publication figure
 # Dark-on-light minimal aesthetic
 
@@ -13,9 +13,11 @@ setwd("/path/to/data/ukb_analysis")
 tier1 <- read.csv("comprehensive_summary/tier3_heidi_pass.csv") %>%
   filter(omic_type == "proteomics")
 
-# Get all unique proteins
-target_proteins <- unique(tier1$feature)
-cat("Total Tier 1 proteins:", length(target_proteins), "\n")
+# The 13 cross-trait hub proteins shown in the published Figure 5A
+# (proteins associated with >= 2 traits; the network is restricted to these).
+target_proteins <- c("AKR1C4", "ANGPTL3", "CD300LG", "CTSB", "GALNT2", "GSTA3",
+                     "IL1RN", "INHBB", "INHBC", "LCAT", "NCAN", "SDC1", "SDHB")
+cat("Hub proteins:", length(target_proteins), "\n")
 
 # Trait to domain mapping (3 domains: Kidney, Metabolic, Cardiovascular)
 trait_to_domain <- c(
