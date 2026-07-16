@@ -62,14 +62,14 @@ self-contained:
 
 | Folder | Figure | Script(s) |
 |--------|--------|-----------|
-| `figure2/` | Miami plot — omics-wide | `miami_plots.R` |
-| `figure3/` | Miami plot — kidney (eGFR / UACR) | `miami_plots_kidney_regression.R` |
-| `figure4/` | pQTL regional (LocusZoom) + effect scatter | `locuszoom_plot.py`, `pqtl_effect_scatter.R` |
-| `figure5/5a/` | Longitudinal trajectory (spaghetti) | `figure5A_spaghetti.R` |
-| `figure5/5b/` | Multi-trait hub lollipop | `figure5B_hub_lollipop.R` |
-| `figure5/5c/` | Forest — CTSB, INHBC | `figure5C_forest.R` |
-| `figure6/` | Heatmap | `figure5A_heatmap.R` |
-| `figure7/` | Chromosome lollipop | `chromosome_lollipop.R` |
+| `figure2/` | Miami plot — omics-wide | `figure_2.R` |
+| `figure3/` | Miami plot — kidney (eGFR / UACR) | `figure_3.R` |
+| `figure4/` | pQTL regional (LocusZoom) + effect scatter | `figure_4.py`, `figure_4.R` |
+| `figure5/5a/` | Longitudinal trajectory (spaghetti) | `figure_5.R` |
+| `figure5/5b/` | Multi-trait hub lollipop | `figure_5.R` |
+| `figure5/5c/` | Forest — CTSB, INHBC | `figure_5.R` |
+| `figure6/` | Heatmap | `figure_6.R` |
+| `figure7/` | PhenoGram trait–chromosome plot | `figure_7.R` |
 
 
 ---
