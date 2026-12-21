@@ -110,7 +110,7 @@ trait_meta <- tribble(
 domain_colors <- c(
   "Kidney" = "#27AE60",
   "Cardiovascular" = "#E74C3C",
-  "Metabolic" = "#9B59B6"
+  "Metabolic" = "#3498DB"
 )
 
 # -----------------------------------------------------------------------------
