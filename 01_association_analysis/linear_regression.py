@@ -6,14 +6,14 @@
 Supply one row per eligible participant, the analysis outcome (including any
 medication adjustment), numeric covariates and preprocessed biomarkers.
 
-The ridge model uses a population SD for each feature and leaves the outcome
-in its supplied units. The penalty of 0.01 is added directly to the diagonal
-of X'X, including the intercept. This is the model for adjusted LDL-C, SBP,
-DBP, eGFR slope and the NMR screens.
+Both models add 0.01 to the diagonal of X'X, including the intercept.
+By default, features are scaled by their population SD and the outcome
+and covariates retain their supplied units.
 
-For the proteomic BMI, HDL-C and triglyceride analyses use --model
-standardized-ols. This standardizes both feature and outcome by their
-sample SDs. Supply separate smoking indicators with one reference category.
+For proteomic BMI, HDL-C and triglycerides use --model standardized-ridge.
+The feature, outcome, age and genetic PCs are scaled by their sample SDs.
+Supply sex and two binary smoking indicators (status == 1 and status == 2).
+Use separate columns for thyroglobulin (tg) and triglycerides (tg_baseline).
 
 Use --normal-ci for the 1.96 x SE limits in the six nonrenal protein tables.
 Other models use Student t limits by default. P values use the t distribution
@@ -64,15 +64,22 @@ def fit_feature(df, feature, outcome, covariates, penalizer, model="ridge", norm
         return None
     y = d[outcome].to_numpy(dtype=float)
     x = d[feature].to_numpy(dtype=float)
-    standardized = model == "standardized-ols"
+    if model not in ("ridge", "standardized-ridge"):
+        raise ValueError(f"Unknown linear model: {model}")
+    standardized = model == "standardized-ridge"
     sd = x.std(ddof=1 if standardized else 0)
     if sd == 0 or y.std() == 0:
         return None
     x = (x - x.mean()) / sd
+    cov = d[covariates].to_numpy(dtype=float)
     if standardized:
         y = (y - y.mean()) / y.std(ddof=1)
-        penalizer = 0.0
-    X = np.column_stack([np.ones(len(d)), x, d[covariates].to_numpy(dtype=float)])
+        # Keep binary indicators on their original scale.
+        continuous = d[covariates].nunique().to_numpy() > 2
+        cov = cov.copy()
+        z = cov[:, continuous]
+        cov[:, continuous] = (z - z.mean(axis=0)) / z.std(axis=0, ddof=1)
+    X = np.column_stack([np.ones(len(d)), x, cov])
 
     if penalizer == 0:
         # Solve the unpenalized model by QR decomposition.
@@ -133,12 +140,10 @@ def main() -> None:
     ap.add_argument("--covariates", nargs="*", default=COVARIATES)
     ap.add_argument("--features", nargs="+", default=FEATURES)
     ap.add_argument("--feature-prefix", default=FEATURE_PREFIX)
-    ap.add_argument("--model", choices=["ridge", "standardized-ols"], default="ridge")
+    ap.add_argument("--model", choices=["ridge", "standardized-ridge"], default="ridge")
     ap.add_argument("--penalizer", type=float, help="ridge penalty (default 0.01)")
     ap.add_argument("--normal-ci", action="store_true", help="use 1.96 x SE for 95%% limits")
     a = ap.parse_args()
-    if a.model == "standardized-ols" and a.penalizer not in (None, 0):
-        ap.error("The standardized OLS model requires zero penalty.")
 
     df = pd.read_csv(a.input)
     features = a.features or [c for c in df.columns if c.startswith(a.feature_prefix)]

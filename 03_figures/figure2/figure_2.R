@@ -32,7 +32,7 @@ HIGH_CONF_PROTEINS <- list(
 # Cross-trait pleiotropic hub (special highlight)
 CTSB_PROTEIN <- "CTSB"
 
-# Fixed x-axis limits (effect sizes beyond this will be winsorized/capped)
+# Default x-axis limits
 EFFECT_CAP <- 0.5  # Default for most traits
 EFFECT_CAP_KIDNEY_EGFR_PROT <- 0.20  # For Kidney and eGFR proteomics
 EFFECT_CAP_EGFR_META <- 0.23  # For eGFR metabolomics
@@ -280,6 +280,9 @@ create_miami_plot <- function(trait_name, smr_trait = NULL) {
     shared_range <- max(prot_range, meta_range)
     prot_x_cap <- shared_range
     meta_x_cap <- shared_range
+  } else if (trait_name %in% c("BMI", "HDL", "TG")) {
+    prot_x_cap <- max(EFFECT_CAP, 1.05 * abs(prot_data[[effect_col]]), na.rm = TRUE)
+    meta_x_cap <- max(EFFECT_CAP, 1.05 * abs(meta_data[[effect_col]]), na.rm = TRUE)
   } else {
     prot_x_cap <- EFFECT_CAP  # 0.5
     meta_x_cap <- EFFECT_CAP  # 0.5
@@ -337,8 +340,6 @@ create_miami_plot <- function(trait_name, smr_trait = NULL) {
 all_traits <- c("Kidney", "CAD", "T2DM", "BMI", "LDL", "HDL", "TG", "SBP", "DBP", "eGFR_Slope")
 dir.create("miami_plots", showWarnings = FALSE)
 
-cat("Using fixed x-axis limit:", EFFECT_CAP, "(effect sizes winsorized)\n")
-
 for (trait in all_traits) {
   p <- create_miami_plot(trait)
   ggsave(paste0("miami_plots/miami_", tolower(gsub("_", "", trait)), ".png"), p, width = 6, height = 7, dpi = 600)
@@ -350,7 +351,7 @@ standard_traits <- c("CAD", "T2DM", "BMI", "LDL", "HDL", "TG", "SBP", "DBP")
 cat("\nGenerating combined plot for standard traits...\n")
 standard_plots <- lapply(standard_traits, create_miami_plot)
 combined_standard <- wrap_plots(standard_plots, ncol = 4) +
-  plot_annotation(title = "Miami Plots - All Traits (Consistent Scale)",
+  plot_annotation(title = "Miami Plots - All Traits",
                   theme = theme(plot.title = element_text(face = "bold", size = 14, hjust = 0.5)))
 ggsave("miami_plots/miami_combined_all_standard.png", combined_standard, width = 20, height = 14, dpi = 600)
 cat("Combined standard traits plot saved!\n")
@@ -359,7 +360,7 @@ cat("Combined standard traits plot saved!\n")
 key_traits <- c("LDL", "HDL", "TG", "T2DM", "eGFR_Slope", "CAD")
 key_plots <- lapply(key_traits, create_miami_plot)
 combined <- wrap_plots(key_plots, ncol = 3) +
-  plot_annotation(title = "Miami Plots", subtitle = "Red = Tier 1 (SMR+HEIDI) | Consistent x-axis (winsorized at 0.5)",
+  plot_annotation(title = "Miami Plots", subtitle = "Red = Tier 1 (SMR+HEIDI)",
                   theme = theme(plot.title = element_text(face = "bold", size = 16, hjust = 0.5),
                                 plot.subtitle = element_text(size = 11, hjust = 0.5)))
 ggsave("miami_plots/miami_combined_key_traits.png", combined, width = 16, height = 14, dpi = 600)

@@ -39,8 +39,10 @@ pressure before fitting the models.
   kidney event and the subgroup without baseline CKD.
 - `linear_regression.py` uses ridge regression (0.01 added to the diagonal
   of X′X). For proteomic BMI, HDL-C and triglycerides, use
-  `--model standardized-ols` with smoking indicators. Use `--normal-ci` for
-  the 1.96 × SE intervals in the six nonrenal protein tables.
+  `--model standardized-ridge` to standardize the protein, outcome, age and
+  genetic PCs by their sample SDs. Supply sex and two smoking indicators
+  as binary variables. Use `--normal-ci` for the 1.96 × SE intervals in the
+  six nonrenal protein tables.
 - `cox_regression.py` fits the screening model with `penalizer=0.01` and
   an unpenalized model on the same participants. Columns ending in `_unpen`
   contain the refit estimates, confidence limits, P values and FDR.
