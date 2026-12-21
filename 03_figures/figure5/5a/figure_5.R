@@ -5,26 +5,14 @@
 library(tidyverse)
 library(grid)
 
-setwd("/path/to/data/ukb_analysis")
-
-# ============================================================================
-# Load ALL Tier 1 proteins from tier3_heidi_pass.csv (proteomics only)
-# ============================================================================
-tier1 <- read.csv("comprehensive_summary/tier3_heidi_pass.csv") %>%
-  filter(omic_type == "proteomics")
-
-# The 13 cross-trait hub proteins shown in the published Figure 5A
-# (proteins associated with >= 2 traits; the network is restricted to these).
-target_proteins <- c("AKR1C4", "ANGPTL3", "CD300LG", "CTSB", "GALNT2", "GSTA3",
-                     "IL1RN", "INHBB", "INHBC", "LCAT", "NCAN", "SDC1", "SDHB")
-cat("Hub proteins:", length(target_proteins), "\n")
-
-# Trait to domain mapping (3 domains: Kidney, Metabolic, Cardiovascular)
-trait_to_domain <- c(
-  "LDL" = "Metabolic", "HDL" = "Metabolic", "TG" = "Metabolic",
-  "eGFR" = "Kidney", "T2DM" = "Metabolic", "BMI" = "Metabolic",
-  "DBP" = "Cardiovascular", "SBP" = "Cardiovascular", "CAD" = "Cardiovascular"
-)
+script <- if (sys.nframe()) {
+  sys.frame(1)$ofile
+} else {
+  sub("^--file=", "", grep("^--file=", commandArgs(), value = TRUE))
+}
+source(file.path(dirname(normalizePath(script)), "..", "hub_scores.R"))
+args <- commandArgs(trailingOnly = TRUE)
+setwd(if (length(args)) args[[1]] else "/path/to/data/ukb_analysis")
 
 # Domain colors (specified palette)
 domain_colors <- c(
@@ -33,99 +21,13 @@ domain_colors <- c(
   "Metabolic" = "#589FF3"
 )
 
-# ============================================================================
-# Load SMR data and build edge list
-# ============================================================================
-smr_files <- list(
-  "LDL" = "check_smr/LDL_pGWAS.tsv", "HDL" = "check_smr/HDL_pGWAS.tsv",
-  "TG" = "check_smr/TG_pGWAS.tsv", "eGFR" = "check_smr/eGFR_pGWAS.tsv",
-  "T2DM" = "check_smr/T2DM_pGWAS.tsv", "DBP" = "check_smr/DBP_pGWAS.tsv",
-  "BMI" = "check_smr/BMI_pGWAS.tsv", "SBP" = "check_smr/SBP_pGWAS.tsv",
-  "CAD" = "check_smr/CAD_pGWAS.tsv"
-)
-
-# Build edge dataframe with strengths
-all_edges <- data.frame()
-for (trait_name in names(smr_files)) {
-  file_path <- smr_files[[trait_name]]
-  if (file.exists(file_path)) {
-    smr_data <- read.delim(file_path)
-    tier1_proteins <- tier1 %>% filter(trait == trait_name) %>% pull(feature)
-
-    matching <- smr_data %>%
-      filter(Gene %in% target_proteins & Gene %in% tier1_proteins) %>%
-      mutate(
-        protein = as.character(Gene),
-        trait = trait_name,
-        p_smr = as.numeric(SMR_p_SMR),
-        p_heidi = as.numeric(SMR_p_HEIDI),
-        heidi_pass = p_heidi >= 0.01
-      ) %>%
-      filter(heidi_pass) %>%
-      select(protein, trait, p_smr, p_heidi)
-
-    if (nrow(matching) > 0) {
-      all_edges <- bind_rows(all_edges, matching)
-    }
-  }
-}
-
-# Add domain and edge strength (-log10 P, capped at 50)
-all_edges <- all_edges %>%
-  mutate(
-    domain = trait_to_domain[trait],
-    edge_strength = pmin(-log10(p_smr), 50)
-  )
+# Cap the plotted edge widths only. Hub scores use the full SMR evidence.
+all_edges <- read_hub_links("comprehensive_summary/tier3_heidi_pass.csv") %>%
+  mutate(edge_strength = pmin(-log10(p_smr), 50))
+hub_scores <- compute_hubs(all_edges)$scores
 
 cat("Total edges:", nrow(all_edges), "\n")
-cat("Proteins with edges:", n_distinct(all_edges$protein), "\n")
-
-# ============================================================================
-# Calculate Hub Scores
-# Hub = n_domains + 0.2*E + 0.1*S
-# D = number of domains with at least one edge
-# E = total edges capped within domain (Metabolic max 2, Kidney max 1, CV max 1)
-# S = sum of capped domain strengths
-# ============================================================================
-
-# Calculate per-protein domain metrics
-hub_data <- all_edges %>%
-  group_by(protein, domain) %>%
-  summarize(
-    n_edges = n(),
-    strength_in_domain = sum(edge_strength),
-    .groups = "drop"
-  ) %>%
-  mutate(
-    # Cap edges per domain
-    edges_capped = case_when(
-      domain == "Metabolic" ~ pmin(n_edges, 2),
-      domain == "Kidney" ~ pmin(n_edges, 1),
-      domain == "Cardiovascular" ~ pmin(n_edges, 1),
-      TRUE ~ n_edges
-    ),
-    # Cap strength per domain
-    strength_capped = pmin(strength_in_domain, 80)
-  )
-
-# Aggregate to protein level
-hub_scores <- hub_data %>%
-  group_by(protein) %>%
-  summarize(
-    n_domains = n_distinct(domain),
-    E = sum(edges_capped),
-    S = sum(strength_capped),
-    domains_list = paste(sort(unique(domain)), collapse = ", "),
-    .groups = "drop"
-  ) %>%
-  mutate(
-    # Final hub score
-    Hub = n_domains + 0.2 * E + 0.1 * S
-  ) %>%
-  arrange(desc(Hub))
-
-cat("\nHub Scores (top 20):\n")
-print(hub_scores %>% select(protein, n_domains, E, S, Hub) %>% head(20))
+cat("Hub proteins:", nrow(hub_scores), "\n")
 
 # ============================================================================
 # Layout: proteins on left (sorted by Hub), traits on right (grouped by domain)
@@ -315,7 +217,8 @@ p <- ggplot() +
   scale_size_continuous(
     name = "Hub score",
     range = c(1.0, 2.5),
-    breaks = round(seq(min(hub_scores$Hub), max(hub_scores$Hub), length.out = 3), 1),
+    breaks = seq(min(hub_scores$Hub), max(hub_scores$Hub), length.out = 3),
+    labels = scales::label_number(accuracy = 0.1),
     guide = guide_legend(
       order = 3,
       title.position = "top",
@@ -354,13 +257,9 @@ dir.create("forest_plots", showWarnings = FALSE)
 plot_height <- 10
 
 # Vector PDF
-tryCatch({
-  ggsave("forest_plots/figure5A_spaghetti_tier1.pdf", p,
-         width = 7, height = plot_height, device = cairo_pdf)
-}, error = function(e) {
-  ggsave("forest_plots/figure5A_spaghetti_tier1.pdf", p,
-         width = 7, height = plot_height)
-})
+pdf_device <- if (capabilities("cairo") && !capabilities("aqua")) cairo_pdf else pdf
+ggsave("forest_plots/figure5A_spaghetti_tier1.pdf", p,
+       width = 7, height = plot_height, device = pdf_device)
 
 # High-res PNG
 ggsave("forest_plots/figure5A_spaghetti_tier1.png", p,

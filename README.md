@@ -57,20 +57,28 @@ Follows association hits into causal genetics by integrating pQTL/mQTL with trai
 
 ### 3 · Figures (R / Python)
 
-Each manuscript figure has its own folder under `03_figures/`, so every panel is
-self-contained:
+Each manuscript figure has its own folder under `03_figures/`.
 
 | Folder | Figure | Script(s) |
 |--------|--------|-----------|
 | `figure2/` | Miami plot — omics-wide | `figure_2.R` |
 | `figure3/` | Miami plot — kidney (eGFR / UACR) | `figure_3.R` |
 | `figure4/` | pQTL regional (LocusZoom) + effect scatter | `figure_4.py`, `figure_4.R` |
-| `figure5/5a/` | Longitudinal trajectory (spaghetti) | `figure_5.R` |
-| `figure5/5b/` | Multi-trait hub lollipop | `figure_5.R` |
+| `figure5/5a/` | Protein–trait network | `figure_5.R` |
+| `figure5/5b/` | Hub scores by domain | `figure_5.R`, `weight_perturbation.py` |
 | `figure5/5c/` | Forest — CTSB, INHBC | `figure_5.R` |
 | `figure6/` | Heatmap | `figure_6.R` |
 | `figure7/` | PhenoGram trait–chromosome plot | `figure_7.R` |
 
+Figures 5A and 5B share [`hub_scores.R`](03_figures/figure5/hub_scores.R).
+Both read `comprehensive_summary/tier3_heidi_pass.csv` under the data root,
+with one representative lead per protein–trait pair. The input flag `tier3`
+denotes manuscript Tier 1. Both panels include proteins linked to at least two traits.
+
+Run `5b/figure_5.R` before `5b/weight_perturbation.py`. The latter varies
+the four component weights independently over 5,000 uniform draws on [0, 1],
+keeping the lipid weight, log transform and edge caps fixed. All three scripts
+accept the data root as their first argument.
 
 ---
 
@@ -107,8 +115,8 @@ install.packages("coloc")
 
 1. Point the placeholder `/path/to/data` at your local UKB data root (an
    environment variable or a top-of-file edit, depending on the script).
-2. Run the stages in numeric order (`01_…` → `03_…`). Scripts are self-contained
-   and documented in their headers.
+2. Run the stages in numeric order (`01_…` → `03_…`). Keep the Figure 5 scripts
+   together so both panels can load the shared scoring function.
 
 The scripts expect a directory of intermediate CSV/Parquet exports (phenotypes,
 proteomics, metabolomics). Because no data ships with this repository, you will

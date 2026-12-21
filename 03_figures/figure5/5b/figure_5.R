@@ -5,141 +5,26 @@
 
 library(ggplot2)
 library(dplyr)
-library(tidyr)
 
-setwd("/path/to/data/ukb_analysis")
-
-# ====================
-# LOAD AND FILTER DATA
-# ====================
-tier3 <- read.csv("comprehensive_summary/tier3_heidi_pass.csv")
-
-df <- tier3 %>% 
-  filter(omic_type == "proteomics", tier3 == "True") %>%
-  select(feature, trait, pass_both_smr_p, pass_both_heidi_p) %>%
-  filter(pass_both_heidi_p >= 0.01)
-
-# Domain mapping
-domain_map <- data.frame(
-  trait = c("eGFR", "CAD", "SBP", "DBP", "LDL", "HDL", "TG", "BMI", "T2DM"),
-  domain = c("Kidney", "Cardiovascular", "Cardiovascular", "Cardiovascular",
-             "Metabolic", "Metabolic", "Metabolic", "Metabolic", "Metabolic")
-)
-
-# Trait category mapping
-trait_category_map <- data.frame(
-  trait = c("eGFR", "CAD", "SBP", "DBP", "LDL", "HDL", "TG", "BMI", "T2DM"),
-  category = c("Kidney", "BP", "BP", "BP", "Lipid", "Lipid", "Lipid", "Glycemic", "Glycemic")
-)
-
-df <- df %>% 
-  left_join(domain_map, by = "trait") %>%
-  left_join(trait_category_map, by = "trait") %>%
-  rename(protein = feature, p_smr = pass_both_smr_p)
-
-# ====================
-# IDENTIFY MULTI-TRAIT PROTEINS
-# ====================
-multi_trait_proteins <- df %>% count(protein) %>% filter(n >= 2) %>% pull(protein)
-cat("Multi-trait proteins:", length(multi_trait_proteins), "\n")
-
-# ====================
-# COMPUTE HUB SCORES
-# ====================
-compute_hub <- function(df, proteins) {
-  results <- list()
-  
-  for (prot in proteins) {
-    pdata <- df %>% filter(protein == prot)
-    
-    # DD: number of domains
-    DD <- length(unique(pdata$domain))
-    
-    # TD: number of categories
-    TD <- length(unique(pdata$category))
-    
-    # EE: edges with caps
-    EE <- 0
-    for (dom in c("Kidney", "Metabolic", "Cardiovascular")) {
-      domdata <- pdata %>% filter(domain == dom)
-      if (nrow(domdata) > 0) {
-        edge_cap <- case_when(dom == "Metabolic" ~ 2, TRUE ~ 1)
-        EE <- EE + min(nrow(domdata), edge_cap)
-      }
-    }
-    
-    # S per category (no cap, just sum of strengths)
-    S_Kidney <- sum(-log10(pdata$p_smr[pdata$category == "Kidney"]))
-    S_Glycemic <- sum(-log10(pdata$p_smr[pdata$category == "Glycemic"]))
-    S_BP <- sum(-log10(pdata$p_smr[pdata$category == "BP"]))
-    S_Lipid <- sum(-log10(pdata$p_smr[pdata$category == "Lipid"]))
-    
-    # SS: no hard cap, Lipid downweighted
-    SS <- log(1 + S_Kidney) + log(1 + S_Glycemic) + log(1 + S_BP) + 0.25 * log(1 + S_Lipid)
-    
-    # Hub = 2*DD + 2*TD + SS + 0.2*EE
-    Hub <- 2 * DD + 2 * TD + SS + 0.2 * EE
-    
-    results[[prot]] <- data.frame(
-      protein = prot,
-      DD = DD, TD = TD, EE = EE,
-      S_Kidney = round(S_Kidney, 2),
-      S_Glycemic = round(S_Glycemic, 2),
-      S_BP = round(S_BP, 2),
-      S_Lipid = round(S_Lipid, 2),
-      SS = round(SS, 3),
-      Hub = round(Hub, 3)
-    )
-  }
-  
-  bind_rows(results) %>% arrange(desc(Hub))
+script <- if (sys.nframe()) {
+  sys.frame(1)$ofile
+} else {
+  sub("^--file=", "", grep("^--file=", commandArgs(), value = TRUE))
 }
+source(file.path(dirname(normalizePath(script)), "..", "hub_scores.R"))
+args <- commandArgs(trailingOnly = TRUE)
+setwd(if (length(args)) args[[1]] else "/path/to/data/ukb_analysis")
 
-hub_df <- compute_hub(df, multi_trait_proteins)
+# ====================
+# HUB SCORES AND DOMAIN CONTRIBUTIONS
+# ====================
+links <- read_hub_links("comprehensive_summary/tier3_heidi_pass.csv")
+hubs <- compute_hubs(links)
+hub_df <- hubs$scores
+plot_data <- hubs$contributions
 
-cat("\n=== HUB SCORES ===\n")
-cat("Hub = 2*DD + 2*TD + SS + 0.2*EE\n")
-cat("SS = log(1+S_Kidney) + log(1+S_Glycemic) + log(1+S_BP) + 0.25*log(1+S_Lipid)\n\n")
+cat("Multi-trait proteins:", nrow(hub_df), "\n")
 print(hub_df)
-
-# ====================
-# DOMAIN CONTRIBUTIONS FOR PLOTTING
-# ====================
-compute_plot_data <- function(df, proteins, hub_df) {
-  results <- list()
-  
-  for (prot in proteins) {
-    pdata <- df %>% filter(protein == prot)
-    hub_row <- hub_df %>% filter(protein == prot)
-    
-    for (dom in c("Kidney", "Metabolic", "Cardiovascular")) {
-      domdata <- pdata %>% filter(domain == dom)
-      if (nrow(domdata) > 0) {
-        edge_cap <- case_when(dom == "Metabolic" ~ 2, TRUE ~ 1)
-        E_dom <- min(nrow(domdata), edge_cap)
-        
-        # SS contribution from this domain's categories
-        SS_dom <- 0
-        for (cat in unique(domdata$category)) {
-          S_cat <- sum(-log10(domdata$p_smr[domdata$category == cat]))
-          w_cat <- if (cat == "Lipid") 0.25 else 1
-          SS_dom <- SS_dom + w_cat * log(1 + S_cat)
-        }
-        
-        DD_contrib <- 2 / hub_row$DD
-        EE_contrib <- 0.2 * E_dom
-        Hub_dom <- DD_contrib + EE_contrib + SS_dom
-        
-        results[[paste(prot, dom, sep = "_")]] <- data.frame(
-          protein = prot, domain = dom, Hub_dom = round(Hub_dom, 3)
-        )
-      }
-    }
-  }
-  bind_rows(results)
-}
-
-plot_data <- compute_plot_data(df, multi_trait_proteins, hub_df)
 
 # ====================
 # BUILD PLOT
