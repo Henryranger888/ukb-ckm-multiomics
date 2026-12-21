@@ -9,12 +9,13 @@ library(ggrepel)
 
 # Color palette - Tier 1 unmistakable, Others fade into background
 TIER1_COLOR <- "#E31A1C"  # Bright red - Tier 1 (SMR + HEIDI)
-GOLD_COLOR <- "#FFB300"  # Gold - Tier 1 + STRING PPI evidence (high confidence)
+GOLD_COLOR <- "#FFB300"  # Gold - Tier 1 with literature evidence
 CTSB_COLOR <- "#00BFC4"  # Cyan/Teal - CTSB (cross-trait pleiotropic hub)
 GRAY <- "#A0A0A0"  # Gray for metabolomics
 GRAY_PROT <- "#E8E8E8"  # Very light gray for proteomics - fades into background
 
-# High-confidence proteins: SMR + HEIDI + STRING PPI evidence (trait-specific)
+# The authors manually selected proteins for each trait.
+# Gold marks selected Tier 1 associations with literature evidence.
 HIGH_CONF_PROTEINS <- list(
   TG = c("ANGPTL3", "PLTP"),
   T2DM = c("TSPAN8", "PAM"),

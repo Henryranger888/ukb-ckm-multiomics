@@ -14,6 +14,8 @@ CTSB_COLOR <- "#00BFC4"
 GRAY <- "#A0A0A0"
 GRAY_PROT <- "#E8E8E8"
 
+# The authors manually selected proteins for each trait.
+# Gold marks selected Tier 1 associations with literature evidence.
 HIGH_CONF_PROTEINS <- list(
   eGFR = c("PGF", "INHBC"),    # Same as eGFR_Slope
   UACR = c("CTSB", "INHBC")   # Same as Kidney
