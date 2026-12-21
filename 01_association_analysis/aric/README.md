@@ -12,8 +12,9 @@ python validate.py visit5.csv ukb_pairs.csv aric_estimates.csv
 
 - `ukb_pairs.csv` contains one row per association with columns `protein`,
   `trait` and `ukb_effect`. Use gene symbols and the trait codes below. Supply
-  the standardized UKB linear coefficient or log hazard ratio. S43 includes
-  19 nonrenal Tier 1 pairs and 10 longitudinal kidney pairs with UKB q < 0.05.
+  the standardized UKB linear coefficient or unpenalized log hazard ratio.
+  S43 includes 19 nonrenal Tier 1 pairs and 10 longitudinal kidney pairs
+  with UKB q < 0.05.
 - `visit5.csv` contains one row per participant with the log2 ANML SomaScan
   sample measurements passing QC. Use the `SeqId_` columns in `ASSAYS`.
   Include `age`, `male` (0/1), `smoking` (never 0, former 1, current 2),
@@ -60,9 +61,9 @@ all days relative to one origin. Provide the following inputs.
 Protein values are capped at the median ±5 median absolute deviations and
 standardized. HDL-C and triglycerides use OLS and categorical smoking.
 LDL-C, diastolic pressure and slope use linear ridge regression (0.01).
-Cox models use a penalty of 0.01. For an unpenalized Cox refit, supply matching
-UKB estimates and pass `--cox-penalty 0`. Kidney models include raw UACR, with
-baseline eGFR added for events.
+Cox models are unpenalized by default, as in Table S43. To fit ridge-penalized
+Cox models, pass `--cox-penalty 0.01` and supply matching UKB estimates.
+Kidney models include raw UACR, with baseline eGFR added for events.
 
 The primary model uses race and field center. The two subset models use
 identical participants with complete PCs and either race and field center

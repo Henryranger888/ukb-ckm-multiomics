@@ -117,7 +117,7 @@ def fit_cox(x, frame, penalty):
     return r["coef"], r["se(coef)"], r["coef lower 95%"], r["coef upper 95%"], r["p"]
 
 
-def validate(data, pairs, cox_penalty=.01):
+def validate(data, pairs, cox_penalty=0.):
     if "key" in data and (data.key.isna().any() or data.key.duplicated().any()):
         raise ValueError("Supply one ARIC record per participant")
     if not data.male.dropna().isin([0, 1]).all() or not data.smoking.dropna().isin([0, 1, 2]).all():
@@ -169,7 +169,7 @@ def main():
     parser.add_argument("aric", help="Harmonized ARIC Visit 5 CSV")
     parser.add_argument("pairs", help="UKB comparison set CSV")
     parser.add_argument("output", help="Aggregate associations CSV")
-    parser.add_argument("--cox-penalty", type=float, choices=[0., .01], default=.01)
+    parser.add_argument("--cox-penalty", type=float, choices=[0., .01], default=0.)
     parser.add_argument("--visits", help="Longitudinal eGFR measurements CSV")
     parser.add_argument("--hospital", help="Hospital diagnosis and procedure codes CSV")
     args = parser.parse_args()

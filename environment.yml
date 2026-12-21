@@ -28,4 +28,6 @@ dependencies:
   - r-cowplot
   - r-patchwork
   - r-ggrepel
+  - r-ggnewscale
+  - r-ragg
   # coloc installed separately from R (see header note)

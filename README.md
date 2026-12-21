@@ -97,13 +97,17 @@ the four component weights independently over 5,000 uniform draws on [0, 1],
 keeping the lipid weight, log transform and edge caps fixed. All three scripts
 accept the data root as their first argument.
 
+Figure 6B reads `comprehensive_summary/lead_evidence.csv` from the tier builder.
+Run `Rscript 03_figures/figure6/figure_6.R /path/to/data/ukb_analysis` to
+write the heatmap to `forest_plots/`.
+
 ---
 
 ## Requirements
 
 - **Python 3.14** — see [`requirements.txt`](requirements.txt)
   (pandas, numpy, scipy, statsmodels, lifelines, matplotlib, requests)
-- **R ≥ 4.3** — tidyverse, data.table, coloc, cowplot, patchwork, ggrepel and moloc for S41
+- **R ≥ 4.3** — tidyverse, data.table, coloc, cowplot, patchwork, ggrepel, ggnewscale and moloc for S41
 - PLINK reference files and the [SMR](https://yanglab.westlake.edu.cn/software/smr/) executable for genetic follow-up
 
 ### Setup

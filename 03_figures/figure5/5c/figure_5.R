@@ -1,15 +1,17 @@
-# Figure 5C: Forest Plots for CTSB and INHBC
-# Improved design with proper legends, better ordering, and publication-quality aesthetics
+# Figure 5C–D: SMR estimates and HEIDI results for CTSB and INHBC
 
 library(ggplot2)
 library(dplyr)
 library(cowplot)  # For combining legends
 
-setwd("/path/to/data/ukb_analysis")
+args <- commandArgs(trailingOnly = TRUE)
+if (length(args)) setwd(args[[1]])
 
 # ====================
 # DATA
 # ====================
+# CTSB–eGFR passes HEIDI but neither longitudinal kidney phenotype
+# meets the clinical screening threshold. Its evidence tier is 3.
 ctsb_data <- data.frame(
   protein = "CTSB",
   trait = c("eGFR", "T2DM", "LDL", "BMI"),
@@ -18,7 +20,7 @@ ctsb_data <- data.frame(
   se = c(0.00198174, 0.0298656, 0.0065651, 0.00338824),
   smr_p = c(2.757734e-12, 6.326773e-10, 1.08158e-06, 0.001955851),
   heidi_p = c(0.01851639, 0.3607462, 0.795551, 0.0002115646),
-  tier = c("Tier 1", "Tier 1", "Tier 1", "Tier 2"),
+  tier = c("Tier 3", "Tier 1", "Tier 1", "Tier 2"),
   stringsAsFactors = FALSE
 )
 
@@ -53,11 +55,9 @@ create_forest_plot <- function(data, protein_name, xlim = NULL) {
       upper = beta + 1.96 * se,
       neg_log_p = -log10(smr_p),
       # HEIDI pass/fail
-      heidi_pass = factor(ifelse(heidi_p >= 0.01, "Pass", "Fail"), levels = c("Pass", "Fail")),
+      heidi_pass = factor(ifelse(heidi_p > 0.01, "Pass", "Fail"), levels = c("Pass", "Fail")),
       # Domain as factor for proper ordering
-      domain = factor(domain, levels = c("Kidney", "Cardiovascular", "Metabolic")),
-      # Tier (kept for reference but not used for alpha anymore)
-      tier_factor = factor(tier, levels = c("Tier 1", "Tier 2"))
+      domain = factor(domain, levels = c("Kidney", "Cardiovascular", "Metabolic"))
     )
 
   # IMPROVED ORDERING: Group by domain, then sort by significance within domain
