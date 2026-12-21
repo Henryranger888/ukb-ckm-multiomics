@@ -1,112 +1,140 @@
 #!/usr/bin/env python3
-"""
-Representative omics -> time-to-event association (Cox proportional hazards).
-
-For every omics feature (protein or metabolite) a Cox model is fitted:
+"""Cox proportional hazards models for a single endpoint and omics layer.
 
     Surv(time, event) ~ feature + C1 + C2 + ... + Ck
 
-where C1..Ck are the study covariates. Features are z-scored so the hazard ratio
-is per 1-SD increase. P-values across all features are corrected with
-Benjamini-Hochberg FDR.
+Supply one row per eligible participant, positive follow-up times, a binary
+event indicator, numeric covariates and preprocessed biomarkers. Each model
+uses complete cases for that feature. HRs are per sample SD of the feature.
 
-Input : one analysis table (CSV), one row per participant, with a follow-up time
-        column, a 0/1 event column, the covariates, and one column per feature.
-Output: a tidy CSV with logHR, HR, 95% CI, p and FDR for every feature.
-
-Requires: pandas, numpy, lifelines
+The UK Biobank screen uses the lifelines L2 penalty of 0.01. The weight of
+the penalty scales with sample size. The script also fits each feature on
+the same rows with zero penalty and writes these estimates in *_unpen
+columns. Benjamini-Hochberg adjustment is separate for each set of fits.
 """
 
+import argparse
 import os
+import warnings
+
 import numpy as np
 import pandas as pd
 from lifelines import CoxPHFitter
+from lifelines.exceptions import ConvergenceError, ConvergenceWarning
 from statsmodels.stats.multitest import multipletests
 
 # --------------------------------------------------------------------------
-# Configuration -- edit for your study
+# Configuration -- edit here or override on the command line
 # --------------------------------------------------------------------------
 DATA_DIR    = os.environ.get("UKB_DATA_DIR", "/path/to/data")
 INPUT_FILE  = os.path.join(DATA_DIR, "analysis_table.csv")
 OUTPUT_FILE = os.path.join(DATA_DIR, "cox_association_results.csv")
 
-TIME_COL  = "follow_up_years"          # time to event or censoring (> 0)
-EVENT_COL = "event"                    # 1 = event, 0 = censored
-
-# Covariates entered into every model. Replace these symbols with the
-# covariates used in your study (e.g. age, sex, genetic PCs, clinical factors).
-COVARIATES = ["C1", "C2", "C3"]        # ... "Ck"
-
-# Omics features to test. Leave as None to auto-detect every column whose name
-# starts with FEATURE_PREFIX; otherwise give an explicit list.
-FEATURES       = None
+TIME_COL       = "follow_up_years"
+EVENT_COL      = "event"
+COVARIATES     = ["C1", "C2", "C3"]
+FEATURES       = None                  # optional list instead of prefix matching
 FEATURE_PREFIX = "feat_"
-
-STANDARDIZE = True                      # z-score each feature before fitting
-PENALIZER   = 0.0                       # L2 penalty; raise if models fail to converge
-MIN_EVENTS  = 10                        # skip a feature with fewer events
-
-
-def zscore(x: pd.Series) -> pd.Series:
-    return (x - x.mean()) / x.std(ddof=0)
+PENALIZER      = 0.01
+MIN_N          = 100
+MIN_EVENTS     = 10
 
 
-def fit_feature(df: pd.DataFrame, feature: str) -> dict | None:
-    """Fit Surv(time, event) ~ feature + covariates; return the feature's HR."""
-    cols = [TIME_COL, EVENT_COL, feature] + COVARIATES
-    d = df[cols].dropna()
-    d = d[d[TIME_COL] > 0]
-    if d[EVENT_COL].sum() < MIN_EVENTS:
+def fit_feature(df, feature, time_col, event_col, covariates, penalizer, unpenalized=True):
+    """Fit the screen and optional refit independently on the same risk set."""
+    cols = [time_col, event_col, feature, *covariates]
+    d = df[cols].replace([np.inf, -np.inf], np.nan).dropna()
+    d = d.loc[d[time_col] > 0].copy()
+    if len(d) < MIN_N or d[event_col].sum() < MIN_EVENTS:
         return None
+    sd = d[feature].std(ddof=1)
+    if sd == 0:
+        return None
+    d[feature] = (d[feature] - d[feature].mean()) / sd
 
-    if STANDARDIZE:
-        d = d.copy()
-        d[feature] = zscore(d[feature])
+    row = {"feature": feature, "n": len(d), "n_events": int(d[event_col].sum()),
+           "penalizer": penalizer}
+    fits = [("", penalizer)]
+    if unpenalized and penalizer > 0:
+        fits.append(("_unpen", 0.0))
+    for suffix, penalty in fits:
+        model = CoxPHFitter(penalizer=penalty)
+        try:
+            with warnings.catch_warnings():
+                warnings.simplefilter("error", ConvergenceWarning)
+                model.fit(d, duration_col=time_col, event_col=event_col, batch_mode=True,
+                          fit_options={"precision": 1e-12, "r_precision": 1e-14,
+                                       "step_size": 0.08, "max_steps": 250})
+            s = model.summary.loc[feature]
+            row.update({
+                f"log_hr{suffix}": s["coef"],
+                f"hr{suffix}": s["exp(coef)"],
+                f"hr_lower{suffix}": s["exp(coef) lower 95%"],
+                f"hr_upper{suffix}": s["exp(coef) upper 95%"],
+                f"se{suffix}": s["se(coef)"],
+                f"p_value{suffix}": s["p"],
+            })
+        except (ConvergenceError, ConvergenceWarning, np.linalg.LinAlgError) as exc:
+            # An unsuccessful refit must leave a successful screen intact.
+            for name in ("log_hr", "hr", "hr_lower", "hr_upper", "se", "p_value"):
+                row[name + suffix] = np.nan
+            warnings.warn(f"{feature} (penalty {penalty}) failed to converge. {exc}")
+    return row
 
-    cph = CoxPHFitter(penalizer=PENALIZER)
-    cph.fit(d, duration_col=TIME_COL, event_col=EVENT_COL)
-    s = cph.summary.loc[feature]
-    return {
-        "feature": feature,
-        "n": len(d),
-        "n_events": int(d[EVENT_COL].sum()),
-        "log_hr": s["coef"],
-        "hr": s["exp(coef)"],
-        "hr_lower": s["exp(coef) lower 95%"],
-        "hr_upper": s["exp(coef) upper 95%"],
-        "se": s["se(coef)"],
-        "p_value": s["p"],
-    }
+
+def run(df, features, time_col, event_col, covariates, penalizer, unpenalized=True):
+    if not np.isfinite(penalizer) or penalizer < 0:
+        raise ValueError("The penalty must be finite and nonnegative.")
+    if not df[event_col].dropna().isin([0, 1]).all():
+        raise ValueError("The event column must contain only 0, 1 or missing values.")
+    cols = [time_col, event_col, *covariates, *features]
+    if len(set(cols)) != len(cols):
+        raise ValueError("Time, event, covariate and feature columns must be distinct.")
+
+    rows = []
+    for feature in features:
+        row = fit_feature(df, feature, time_col, event_col, covariates, penalizer, unpenalized)
+        if row is not None:
+            rows.append(row)
+    res = pd.DataFrame(rows)
+    if res.empty:
+        return res
+    for suffix in ("", "_unpen"):
+        col = f"p_value{suffix}"
+        if col not in res:
+            continue
+        valid = res[col].notna()
+        res[f"fdr{suffix}"] = np.nan
+        res[f"neg_log10_p{suffix}"] = np.nan
+        if valid.any():
+            p = res.loc[valid, col]
+            res.loc[valid, f"fdr{suffix}"] = multipletests(p, method="fdr_bh")[1]
+            with np.errstate(divide="ignore"):
+                res.loc[valid, f"neg_log10_p{suffix}"] = np.minimum(-np.log10(p), 500)
+    return res.sort_values("p_value").reset_index(drop=True)
 
 
 def main() -> None:
-    df = pd.read_csv(INPUT_FILE)
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--input", default=INPUT_FILE)
+    ap.add_argument("--output", default=OUTPUT_FILE)
+    ap.add_argument("--time-col", default=TIME_COL)
+    ap.add_argument("--event-col", default=EVENT_COL)
+    ap.add_argument("--covariates", nargs="*", default=COVARIATES)
+    ap.add_argument("--features", nargs="+", default=FEATURES)
+    ap.add_argument("--feature-prefix", default=FEATURE_PREFIX)
+    ap.add_argument("--penalizer", type=float, default=PENALIZER)
+    ap.add_argument("--no-unpenalized", action="store_true", help="skip the second fit")
+    a = ap.parse_args()
 
-    features = FEATURES or [c for c in df.columns if c.startswith(FEATURE_PREFIX)]
-    print(f"Testing {len(features)} features against "
-          f"Surv({TIME_COL}, {EVENT_COL}) adjusted for {COVARIATES}")
-
-    rows = []
-    for f in features:
-        try:
-            r = fit_feature(df, f)
-        except Exception as e:                 # convergence / singular design
-            print(f"  skip {f}: {e}")
-            r = None
-        if r is not None:
-            rows.append(r)
-
-    if not rows:
-        print("No feature had enough events to fit.")
-        return
-
-    res = pd.DataFrame(rows)
-    res["fdr"] = multipletests(res["p_value"], method="fdr_bh")[1]
-    res = res.sort_values("p_value").reset_index(drop=True)
-    res.to_csv(OUTPUT_FILE, index=False)
-
-    n_sig = int((res["fdr"] < 0.05).sum())
-    print(f"Saved {len(res)} results to {OUTPUT_FILE} ({n_sig} with FDR < 0.05)")
+    df = pd.read_csv(a.input)
+    features = a.features or [c for c in df.columns if c.startswith(a.feature_prefix)]
+    res = run(df, features, a.time_col, a.event_col, a.covariates, a.penalizer,
+              unpenalized=not a.no_unpenalized)
+    if res.empty or res["p_value"].isna().all():
+        ap.error("No valid screening estimates. Check the feature names, events and covariates.")
+    res.to_csv(a.output, index=False)
+    print(f"Saved {len(res)} of {len(features)} features to {a.output}")
 
 
 if __name__ == "__main__":

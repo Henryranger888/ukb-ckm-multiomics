@@ -4,7 +4,8 @@
 
 pandas==3.0.0
 numpy==2.4.1
-statsmodels==0.14.6        # OLS + Benjamini-Hochberg FDR
+scipy                      # t distribution for the linear models
+statsmodels==0.14.6        # Benjamini-Hochberg FDR
 lifelines==0.30.0          # Cox proportional-hazards models
 matplotlib==3.10.8         # LocusZoom-style regional plots
 requests>=2.31.0           # annotation / LocusZoom API calls

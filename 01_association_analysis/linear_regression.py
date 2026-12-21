@@ -1,101 +1,153 @@
 #!/usr/bin/env python3
-"""
-Representative omics -> continuous-outcome association (linear regression).
-
-For every omics feature (protein or metabolite) an ordinary least-squares model
-is fitted:
+"""Linear models for a single continuous outcome and omics layer.
 
     outcome ~ feature + C1 + C2 + ... + Ck
 
-where C1..Ck are the study covariates. Features are z-scored so the coefficient
-is the effect per 1-SD increase. P-values across all features are corrected with
-Benjamini-Hochberg FDR.
+Supply one row per eligible participant, the analysis outcome (including any
+medication adjustment), numeric covariates and preprocessed biomarkers.
 
-Input : one analysis table (CSV), one row per participant, with columns for the
-        outcome, the covariates, and one column per omics feature.
-Output: a tidy CSV with beta, SE, p and FDR for every feature.
+The ridge model uses a population SD for each feature and leaves the outcome
+in its supplied units. The penalty of 0.01 is added directly to the diagonal
+of X'X, including the intercept. This is the model for adjusted LDL-C, SBP,
+DBP, eGFR slope and the NMR screens.
 
-Requires: pandas, numpy, statsmodels
+For the proteomic BMI, HDL-C and triglyceride analyses use --model
+standardized-ols. This standardizes both feature and outcome by their
+sample SDs. Supply separate smoking indicators with one reference category.
+
+Use --normal-ci for the 1.96 x SE limits in the six nonrenal protein tables.
+Other models use Student t limits by default. P values use the t distribution
+in both cases.
 """
 
+import argparse
 import os
+import warnings
+
 import numpy as np
 import pandas as pd
-import statsmodels.api as sm
+from scipy import stats
 from statsmodels.stats.multitest import multipletests
 
 # --------------------------------------------------------------------------
-# Configuration -- edit for your study
+# Configuration -- edit here or override on the command line
 # --------------------------------------------------------------------------
 DATA_DIR    = os.environ.get("UKB_DATA_DIR", "/path/to/data")
 INPUT_FILE  = os.path.join(DATA_DIR, "analysis_table.csv")
 OUTPUT_FILE = os.path.join(DATA_DIR, "linear_association_results.csv")
 
-# Continuous outcome column (e.g. eGFR slope).
-OUTCOME = "Y"
-
-# Covariates entered into every model. Replace these symbols with the
-# covariates used in your study (e.g. age, sex, genetic PCs, clinical factors).
-COVARIATES = ["C1", "C2", "C3"]        # ... "Ck"
-
-# Omics features to test. Leave as None to auto-detect every column whose name
-# starts with FEATURE_PREFIX; otherwise give an explicit list.
-FEATURES       = None
+OUTCOME        = "Y"
+COVARIATES     = ["C1", "C2", "C3"]
+FEATURES       = None                  # optional list instead of prefix matching
 FEATURE_PREFIX = "feat_"
-
-STANDARDIZE = True                      # z-score each feature before fitting
-MIN_N       = 100                       # skip a feature with fewer complete cases
-
-
-def zscore(x: pd.Series) -> pd.Series:
-    return (x - x.mean()) / x.std(ddof=0)
+PENALIZER      = 0.01
+MIN_N          = 100
 
 
-def fit_feature(df: pd.DataFrame, feature: str) -> dict | None:
-    """Fit outcome ~ feature + covariates; return the feature's effect."""
-    cols = [OUTCOME, feature] + COVARIATES
-    d = df[cols].dropna()
-    if len(d) < MIN_N:
+def ridge_fit(y, X, penalizer):
+    """Return coefficients, standard errors and residual degrees of freedom."""
+    n, p = X.shape
+    gram = X.T @ X
+    A = gram + penalizer * np.eye(p)
+    beta = np.linalg.solve(A, X.T @ y)
+    residual = y - X @ beta
+    sigma2 = (residual @ residual) / (n - p)
+    inv = np.linalg.inv(A)
+    cov = sigma2 * (inv @ gram @ inv.T)
+    return beta, np.sqrt(np.diag(cov)), n - p
+
+
+def fit_feature(df, feature, outcome, covariates, penalizer, model="ridge", normal_ci=False):
+    """Estimate the association using complete rows for this feature."""
+    d = df[[outcome, feature, *covariates]].replace([np.inf, -np.inf], np.nan).dropna()
+    if len(d) < MIN_N or len(d) <= len(covariates) + 2:
         return None
+    y = d[outcome].to_numpy(dtype=float)
+    x = d[feature].to_numpy(dtype=float)
+    standardized = model == "standardized-ols"
+    sd = x.std(ddof=1 if standardized else 0)
+    if sd == 0 or y.std() == 0:
+        return None
+    x = (x - x.mean()) / sd
+    if standardized:
+        y = (y - y.mean()) / y.std(ddof=1)
+        penalizer = 0.0
+    X = np.column_stack([np.ones(len(d)), x, d[covariates].to_numpy(dtype=float)])
 
-    y = d[OUTCOME].astype(float)
-    x = d[[feature] + COVARIATES].astype(float).copy()
-    if STANDARDIZE:
-        x[feature] = zscore(x[feature])
-    x = sm.add_constant(x)
+    if penalizer == 0:
+        # Solve the unpenalized model by QR decomposition.
+        q, r = np.linalg.qr(X, mode="reduced")
+        if np.linalg.matrix_rank(r) < r.shape[1]:
+            warnings.warn(f"{feature} skipped because the design is rank deficient.")
+            return None
+        beta = np.linalg.solve(r, q.T @ y)
+        dof = len(d) - X.shape[1]
+        residual = y - X @ beta
+        se = np.linalg.norm(np.linalg.inv(r), axis=1) * np.sqrt((residual @ residual) / dof)
+    else:
+        beta, se, dof = ridge_fit(y, X, penalizer)
 
-    model = sm.OLS(y, x).fit()
-    ci = model.conf_int().loc[feature]
+    b, s = beta[1], se[1]
+    if not np.isfinite(s) or s <= 0:
+        return None
+    t = b / s
+    crit = 1.96 if normal_ci else stats.t.ppf(0.975, dof)
     return {
         "feature": feature,
         "n": len(d),
-        "beta": model.params[feature],
-        "se": model.bse[feature],
-        "ci_lower": ci[0],
-        "ci_upper": ci[1],
-        "p_value": model.pvalues[feature],
+        "beta": b,
+        "se": s,
+        "ci_lower": b - crit * s,
+        "ci_upper": b + crit * s,
+        "t": t,
+        "p_value": 2 * stats.t.sf(abs(t), dof),
+        "penalizer": penalizer,
     }
 
 
-def main() -> None:
-    df = pd.read_csv(INPUT_FILE)
-
-    features = FEATURES or [c for c in df.columns if c.startswith(FEATURE_PREFIX)]
-    print(f"Testing {len(features)} features against '{OUTCOME}' "
-          f"adjusted for {COVARIATES}")
-
-    rows = [r for f in features if (r := fit_feature(df, f)) is not None]
-    if not rows:
-        print("No feature had enough complete cases.")
-        return
-
+def run(df, features, outcome, covariates, penalizer, model="ridge", normal_ci=False):
+    if not np.isfinite(penalizer) or penalizer < 0:
+        raise ValueError("The penalty must be finite and nonnegative.")
+    cols = [outcome, *covariates, *features]
+    if len(set(cols)) != len(cols):
+        raise ValueError("Outcome, covariate and feature columns must be distinct.")
+    rows = []
+    for feature in features:
+        row = fit_feature(df, feature, outcome, covariates, penalizer, model, normal_ci)
+        if row is not None:
+            rows.append(row)
     res = pd.DataFrame(rows)
+    if res.empty:
+        return res
     res["fdr"] = multipletests(res["p_value"], method="fdr_bh")[1]
-    res = res.sort_values("p_value").reset_index(drop=True)
-    res.to_csv(OUTPUT_FILE, index=False)
+    with np.errstate(divide="ignore"):
+        res["neg_log10_p"] = np.minimum(-np.log10(res["p_value"]), 500)
+    return res.sort_values("p_value").reset_index(drop=True)
 
-    n_sig = int((res["fdr"] < 0.05).sum())
-    print(f"Saved {len(res)} results to {OUTPUT_FILE} ({n_sig} with FDR < 0.05)")
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--input", default=INPUT_FILE)
+    ap.add_argument("--output", default=OUTPUT_FILE)
+    ap.add_argument("--outcome", default=OUTCOME)
+    ap.add_argument("--covariates", nargs="*", default=COVARIATES)
+    ap.add_argument("--features", nargs="+", default=FEATURES)
+    ap.add_argument("--feature-prefix", default=FEATURE_PREFIX)
+    ap.add_argument("--model", choices=["ridge", "standardized-ols"], default="ridge")
+    ap.add_argument("--penalizer", type=float, help="ridge penalty (default 0.01)")
+    ap.add_argument("--normal-ci", action="store_true", help="use 1.96 x SE for 95%% limits")
+    a = ap.parse_args()
+    if a.model == "standardized-ols" and a.penalizer not in (None, 0):
+        ap.error("The standardized OLS model requires zero penalty.")
+
+    df = pd.read_csv(a.input)
+    features = a.features or [c for c in df.columns if c.startswith(a.feature_prefix)]
+    penalty = PENALIZER if a.penalizer is None else a.penalizer
+    res = run(df, features, a.outcome, a.covariates, penalty, a.model, a.normal_ci)
+    if res.empty:
+        ap.error("No valid estimates. Check the feature names, complete cases and covariates.")
+    res.to_csv(a.output, index=False)
+    print(f"Saved {len(res)} of {len(features)} features to {a.output}")
 
 
 if __name__ == "__main__":

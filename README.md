@@ -1,23 +1,19 @@
 # UK Biobank CKM Multi-Omics Analysis
 
-Analysis code for a UK Biobank (UKB) study linking the **plasma proteome (Olink)**
-and **NMR metabolome** to **CKM** — following the leading candidates
-through to **genetic causal inference** (colocalization and SMR/HEIDI) across a
-panel of cardiometabolic traits.
+Analysis code for a UK Biobank (UKB) study of the **plasma proteome (Olink)**,
+**NMR metabolome** and cardiovascular–kidney–metabolic (CKM) traits, with
+external validation of selected protein associations in **ARIC**.
 
 ```
 association ──► genetics (coloc / SMR) ──► figures
  (linear/Cox)     (SMR/HEIDI, cross-trait)    (R / Python)
 ```
 
-> **Data availability.** This repository contains **code only**. No
-> individual-level UK Biobank data, derived phenotypes, or results are included.
-> UKB data are available to approved researchers under a Material Transfer
-> Agreement via the [UK Biobank Access Management System](https://www.ukbiobank.ac.uk/).
-> All hard-coded file paths have been replaced with the placeholder
-> `/path/to/data` — set this to your own local data root before running.
-> Participant identifiers and project-specific basket/application identifiers
-> have been removed.
+> **Data availability.** This repository contains code only. UKB data are
+> available to approved researchers through the [UK Biobank Access Management
+> System](https://www.ukbiobank.ac.uk/). Individual-level ARIC data require
+> approval by the NHLBI Data Access Committee through [dbGaP](https://www.ncbi.nlm.nih.gov/gap/).
+> Use local data paths and keep all participant records outside the repository.
 
 ---
 
@@ -25,55 +21,74 @@ association ──► genetics (coloc / SMR) ──► figures
 
 | Stage | Directory | What it does |
 |------|-----------|--------------|
-| 1 | [`01_association_analysis/`](01_association_analysis) | Linear (continuous) and Cox (time-to-event) omics–trait association — Python |
-| 2 | [`02_genetics_coloc_smr/`](02_genetics_coloc_smr) | Colocalization, SMR/HEIDI, association overlap, cross-trait sharing — R / Python |
+| 1 | [`01_association_analysis/`](01_association_analysis) | UKB kidney outcomes, linear and Cox models, ARIC validation — Python |
+| 2 | [`02_genetics_coloc_smr/`](02_genetics_coloc_smr) | Colocalization, SMR/HEIDI, evidence tiers and LD sensitivity analyses — R / Python / Bash |
 | 3 | [`03_figures/`](03_figures) | Manuscript figures — R / Python |
 
 ### 1 · Association analysis (Python)
 
-Each omics feature (protein or metabolite) is tested against an outcome,
-adjusted for a fixed covariate set, with Benjamini–Hochberg FDR across features.
-Two representative templates are provided; the covariates are written as symbols
-(`C1..Ck`) — substitute your study's covariates (e.g. age, sex, genetic PCs,
-clinical factors).
+Run each UKB model on one endpoint and omics layer at a time. Supply a
+prepared analysis table with the outcome, numeric covariates and biomarkers.
+Use `--covariates` and `--features` to specify columns. Each script applies
+Benjamini–Hochberg correction across features. The UKB models include age,
+sex and PC1–PC10, with smoking except in the baseline eGFR and UACR
+metabolite models. Apply the treatment adjustments to LDL-C and blood
+pressure before fitting the models.
 
-- `linear_regression.py` — OLS for a continuous outcome: `outcome ~ feature + covariates` (per-SD beta)
-- `cox_regression.py` — Cox proportional-hazards for time-to-event: `Surv(time, event) ~ feature + covariates` (per-SD HR, `lifelines`)
+- [`kidney/`](01_association_analysis/kidney) derives eGFR slope, the composite
+  kidney event and the subgroup without baseline CKD.
+- `linear_regression.py` uses ridge regression (0.01 added to the diagonal
+  of X′X). For proteomic BMI, HDL-C and triglycerides, use
+  `--model standardized-ols` with smoking indicators. Use `--normal-ci` for
+  the 1.96 × SE intervals in the six nonrenal protein tables.
+- `cox_regression.py` fits the screening model with `penalizer=0.01` and
+  an unpenalized model on the same participants. Columns ending in `_unpen`
+  contain the refit estimates, confidence limits, P values and FDR.
+  Use `--no-unpenalized` for screening alone or `--penalizer 0` for refits alone.
+- [`aric/`](01_association_analysis/aric) fits the Visit 5 validation models
+  and the matched genetic PC comparisons for Supplementary Table S43.
 
-### 2 · Genetics: colocalization, SMR/HEIDI, overlap (R / Python)
+### 2 · Genetics (R / Python / Bash)
 
-Follows association hits into causal genetics by integrating pQTL/mQTL with trait GWAS.
+- `01_run_coloc.R` harmonizes alleles and runs `coloc.abf` across trait loci.
+- `03_run_smr_exposure.sh` runs SMR and HEIDI at colocalized loci.
+- `build_tier_list.py` combines the clinical and genetic results. Its
+  `tier3_heidi_pass.csv` and `tier3` flag retain the figure scripts’ naming
+  for **manuscript Tier 1**.
+- [`inhbc/`](02_genetics_coloc_smr/inhbc) performs three-trait colocalization,
+  LD masking and LD pruning for Supplementary Tables S41 and S44.
+- `analyze_smr_heidi_overlap.R` and `analyze_cross_trait.R` summarize overlap
+  and cross-trait sharing.
 
-- `01_run_coloc.R` — Bayesian colocalization (`coloc.abf`) of one exposure
-  (pQTL/mQTL) against every locus "trunk" file of an outcome trait, with chr:pos
-  matching and allele harmonization (exact / flipped with beta+EAF correction /
-  excluded); loci lacking overlap or a genome-wide-significant SNP in both
-  datasets are skipped and logged
-- `03_run_smr_exposure.sh` — SMR + HEIDI for each coloc-positive locus (LSF job
-  array or standalone); builds a per-exposure `.esd`/BESD in a cis window and
-  runs the `smr` toolkit against the reference panel and trait GWAS
-- `analyze_smr_heidi_overlap.R` — overlap of SMR/HEIDI signals with association results (FDR)
-- `analyze_cross_trait.R` — cross-trait SMR sharing
+See the [genetics workflow](02_genetics_coloc_smr) for SMR settings, the
+server-based trans-pQTL analysis and the evidence criteria.
 
 ### 3 · Figures (R / Python)
 
-Each manuscript figure has its own folder under `03_figures/`.
+The table maps the plotting scripts to the manuscript panels.
 
 | Folder | Figure | Script(s) |
 |--------|--------|-----------|
-| `figure2/` | Miami plot — omics-wide | `figure_2.R` |
-| `figure3/` | Miami plot — kidney (eGFR / UACR) | `figure_3.R` |
-| `figure4/` | pQTL regional (LocusZoom) + effect scatter | `figure_4.py`, `figure_4.R` |
-| `figure5/5a/` | Protein–trait network | `figure_5.R` |
-| `figure5/5b/` | Hub scores by domain | `figure_5.R`, `weight_perturbation.py` |
-| `figure5/5c/` | Forest — CTSB, INHBC | `figure_5.R` |
-| `figure6/` | Heatmap | `figure_6.R` |
-| `figure7/` | PhenoGram trait–chromosome plot | `figure_7.R` |
+| `figure2/` | Miami plots, Figures 2C–H and 3A–D | `figure_2.R` |
+| `figure3/` | Baseline eGFR and UACR, Figure 2A–B | `figure_3.R` |
+| `figure4/` | INHBC regional plots and effect scatterplots, Figure 4A–C | `figure_4.py`, `figure_4.R` |
+| `figure5/5a/` | Cross-trait protein network, Figure 5A | `figure_5.R` |
+| `figure5/5b/` | Hub scores by domain, Figure 5B | `figure_5.R`, `weight_perturbation.py` |
+| `figure5/5c/` | CTSB and INHBC forest plots, Figure 5C–D | `figure_5.R` |
+| `figure6/` | Protein–trait heatmap, Figure 6B | `figure_6.R` |
+| `figure7/` | PhenoGram trait–chromosome plot, Figure 7 | `figure_7.R` |
 
 Figures 5A and 5B share [`hub_scores.R`](03_figures/figure5/hub_scores.R).
 Both read `comprehensive_summary/tier3_heidi_pass.csv` under the data root,
 with one representative lead per protein–trait pair. The input flag `tier3`
 denotes manuscript Tier 1. Both panels include proteins linked to at least two traits.
+
+The score is `2 × DD + 2 × TD + SS + 0.2 × EE`. DD counts CKM domains
+and TD counts trait categories (kidney, blood pressure/CAD, lipids,
+glycemia/adiposity). For each category, sum −log₁₀(P_SMR) across links
+and take ln(1 + sum). SS adds these terms with weight 0.25 for lipids
+and 1 otherwise. EE counts links up to two in the metabolic domain and
+one in each other domain.
 
 Run `5b/figure_5.R` before `5b/weight_perturbation.py`. The latter varies
 the four component weights independently over 5,000 uniform draws on [0, 1],
@@ -85,11 +100,9 @@ accept the data root as their first argument.
 ## Requirements
 
 - **Python 3.14** — see [`requirements.txt`](requirements.txt)
-  (pandas, numpy, statsmodels, lifelines, matplotlib, requests)
-- **R ≥ 4.3** — tidyverse, data.table, coloc, cowplot, patchwork, ggrepel
-- External tools assumed on `PATH` for the genetics stage: PLINK and the
-  [SMR](https://yanglab.westlake.edu.cn/software/smr/) toolkit (for the SMR/HEIDI
-  inputs consumed here)
+  (pandas, numpy, scipy, statsmodels, lifelines, matplotlib, requests)
+- **R ≥ 4.3** — tidyverse, data.table, coloc, cowplot, patchwork, ggrepel and moloc for S41
+- PLINK reference files and the [SMR](https://yanglab.westlake.edu.cn/software/smr/) executable for genetic follow-up
 
 ### Setup
 
@@ -103,38 +116,29 @@ python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-Inside R, install `coloc` (not on conda):
-
-```r
-install.packages("coloc")
-```
+Install `coloc` in R with `install.packages("coloc")`. The
+[INHBC instructions](02_genetics_coloc_smr/inhbc) give the exact R package
+versions and moloc source used for the sensitivity analyses.
 
 ---
 
 ## Running
 
-1. Point the placeholder `/path/to/data` at your local UKB data root (an
-   environment variable or a top-of-file edit, depending on the script).
-2. Run the stages in numeric order (`01_…` → `03_…`). Keep the Figure 5 scripts
-   together so both panels can load the shared scoring function.
-
-The scripts expect a directory of intermediate CSV/Parquet exports (phenotypes,
-proteomics, metabolomics). Because no data ships with this repository, you will
-need UKB access and your own phenotype/omics tables before these scripts can run.
+1. Prepare the study-specific inputs and set the local paths in place of
+   `/path/to/data`. Run each model with `--help` to see its arguments.
+2. Copy [`config/config.example.sh`](config/config.example.sh) to
+   `config/config.sh` and edit the paths before sourcing it.
+3. Run the [genetics workflow](02_genetics_coloc_smr), saving tier outputs
+   under `comprehensive_summary/`. Keep the Figure 5 scripts together so
+   both panels can load the shared scoring function.
 
 ---
 
 ## Notes on sanitization
 
-To make this repository publishable, project-specific details were removed while
-keeping the code scientifically faithful:
-
-- Absolute machine paths replaced with `/path/to/data`.
-- No participant identifiers, cohort counts, application/basket IDs, or
-  credentials are present.
-- Public identifiers essential to reproducibility are **retained**: UKB field
-  IDs, OMOP concept IDs, ICD-10 / Read codes, rsIDs, gene symbols and genomic
-  coordinates.
+The scripts use local path placeholders and omit participant identifiers,
+application numbers and credentials. Public field codes, assay names,
+variant identifiers and genomic coordinates specify the analysis inputs.
 
 ## Citation
 

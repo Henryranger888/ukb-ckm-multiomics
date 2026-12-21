@@ -36,3 +36,6 @@ renv/library/
 .vscode/
 *.code-workspace
 *.log
+
+# Local SMR configuration (copy of config/config.example.sh with site paths)
+config/config.sh
