@@ -172,7 +172,11 @@ def main():
     parser.add_argument("--cox-penalty", type=float, choices=[0., .01], default=0.)
     parser.add_argument("--visits", help="Longitudinal eGFR measurements CSV")
     parser.add_argument("--hospital", help="Hospital diagnosis and procedure codes CSV")
+    parser.add_argument("--kidney-rule", choices=["creatinine_both", "paired_if_available"],
+                        help="40%% decline definition for longitudinal derivation (default creatinine_both)")
     args = parser.parse_args()
+    if args.kidney_rule and not args.visits:
+        parser.error("--kidney-rule requires longitudinal inputs. Prederived data cannot be relabeled.")
     if bool(args.visits) != bool(args.hospital):
         parser.error("Provide both --visits and --hospital to derive kidney endpoints")
     data = pd.read_csv(args.aric, dtype={"key": str})
@@ -180,7 +184,7 @@ def main():
         from kidney import derive_kidney
         visits = pd.read_csv(args.visits, dtype={"key": str})
         codes = pd.read_csv(args.hospital, dtype={"key": str, "code": str})
-        data = derive_kidney(data, visits, codes)
+        data = derive_kidney(data, visits, codes, args.kidney_rule or "creatinine_both")
     results = validate(data, pd.read_csv(args.pairs), args.cox_penalty)
     results.to_csv(args.output, index=False)
     for model, rows in results.groupby("model", sort=False):

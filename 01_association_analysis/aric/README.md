@@ -13,7 +13,7 @@ python validate.py visit5.csv ukb_pairs.csv aric_estimates.csv
 - `ukb_pairs.csv` contains one row per association with columns `protein`,
   `trait` and `ukb_effect`. Use gene symbols and the trait codes below. Supply
   the standardized UKB linear coefficient or unpenalized log hazard ratio.
-  S43 includes 19 nonrenal Tier 1 pairs and 10 longitudinal kidney pairs
+  S43 includes 19 nonrenal Tier 1 pairs and 12 longitudinal kidney pairs (8 events and 4 slopes)
   with UKB q < 0.05.
 - `visit5.csv` contains one row per participant with the log2 ANML SomaScan
   sample measurements passing QC. Use the `SeqId_` columns in `ASSAYS`.
@@ -43,6 +43,12 @@ records, retain baseline `uacr`, omit the derived kidney columns and run
 python validate.py visit5.csv ukb_pairs.csv aric_estimates.csv \
   --visits egfr.csv --hospital codes.csv
 ```
+
+For a ≥40% eGFR decline, compare visit 5 with visits 6 and 7 separately.
+The default uses creatinine-based eGFR at both visits. With
+`--kidney-rule paired_if_available`, use combined creatinine–cystatin C eGFR
+when available at both visits and creatinine-based eGFR at both otherwise.
+A follow-up eGFR below 15 alone does not qualify as an event.
 
 Use a common local linkage column `key` across the three ARIC files and express
 all days relative to one origin. Provide the following inputs.

@@ -27,7 +27,23 @@ def repeated(days):
     return next((d for d in dates[1:] if d - dates[0] >= 90), None)
 
 
-def outcomes(row, visits, hospital):
+RULES = ("creatinine_both", "paired_if_available")
+
+
+def decline_40(baseline, follow, rule):
+    """Use one equation per pair. The recorded eGFR fields have two decimals."""
+    if rule not in RULES:
+        raise ValueError("Unknown kidney event rule")
+    if rule == "paired_if_available" and pd.notna(baseline.egfr_cc) and pd.notna(follow.egfr_cc):
+        base, last = baseline.egfr_cc, follow.egfr_cc
+    else:
+        base, last = baseline.egfr_cr, follow.egfr_cr
+    if not np.isfinite([base, last]).all() or min(base, last) <= 0:
+        raise ValueError("Incomplete pair. Review missing eGFR before modelling.")
+    return 100 * round(100 * last) <= 60 * round(100 * base)
+
+
+def outcomes(row, visits, hospital, rule="creatinine_both"):
     result = dict(slope=np.nan, baseline_egfr=np.nan, kidney_eligible=0,
                   kidney_event=np.nan, kidney_time=np.nan)
     draw = row.draw_day
@@ -35,7 +51,7 @@ def outcomes(row, visits, hospital):
     if baseline is None or pd.isna(draw):
         return result
     result["baseline_egfr"] = baseline.egfr
-    follow = [v for v in visits if v.visit > 5]
+    follow = [v for v in visits if v.visit in (6, 7)]
     # Use the last eligible visit and the same equation at both ends of the slope.
     candidates = [v for v in follow if v.day > draw and v.day - baseline.day >= 3 * 365.25
                   and (pd.isna(row.slope_death_day) or v.day <= row.slope_death_day)]
@@ -72,7 +88,7 @@ def outcomes(row, visits, hospital):
         if v.day <= max(draw, baseline.day) + 30 or (pd.notna(death) and v.day > death):
             continue
         end = max(end, v.day)
-        if 100 * round(100 * v.egfr) <= 60 * round(100 * baseline.egfr) or v.egfr < 15:
+        if decline_40(baseline, v, rule):
             hits.append(v.day)
     if end > start:
         result["kidney_event"] = int(bool(hits))
@@ -80,7 +96,9 @@ def outcomes(row, visits, hospital):
     return result
 
 
-def derive_kidney(aric, visits, codes):
+def derive_kidney(aric, visits, codes, rule="creatinine_both"):
+    if rule not in RULES:
+        raise ValueError("Unknown kidney event rule")
     if aric.key.duplicated().any() or aric.key.isna().any() or visits.duplicated(["key", "visit"]).any():
         raise ValueError("Check unique participant and visit keys")
     labs = visits.dropna(subset=["day"]).copy()
@@ -95,5 +113,5 @@ def derive_kidney(aric, visits, codes):
     for r in codes.dropna(subset=["code", "day"]).itertuples(index=False):
         if tags[r.code]:
             records[r.key][r.day].add(tags[r.code])
-    rows = [outcomes(r, by_person[r.key], records[r.key]) for r in aric.itertuples(index=False)]
+    rows = [outcomes(r, by_person[r.key], records[r.key], rule) for r in aric.itertuples(index=False)]
     return aric.join(pd.DataFrame(rows, index=aric.index))
