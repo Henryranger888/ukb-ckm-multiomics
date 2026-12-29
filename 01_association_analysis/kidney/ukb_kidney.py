@@ -31,13 +31,33 @@ def earliest(*dates):
     return pd.concat(dates, axis=1).min(axis=1)
 
 
+def primary_care_creatinine(gp):
+    """Return one serum creatinine value per participant and day for both outcomes."""
+    gp = gp.loc[gp.date.dt.year.between(1990, 2017)]
+    if {"read_2", "read_3", "value1", "value2"}.issubset(gp.columns):
+        serum = gp.read_2.eq("44J3.") | gp.read_3.isin(["XE2q5", "44J3.", ".44J3"])
+        labs = gp.loc[serum, ["id", "date", "value1", "value2"]].copy()
+        labs["cr"] = pd.to_numeric(labs.value1, errors="coerce").fillna(
+            pd.to_numeric(labs.value2, errors="coerce"))
+        labs = labs.loc[labs.cr.between(10, 1500)]
+        return labs.groupby(["id", "date"], as_index=False, sort=False).cr.median()
+
+    # Prepared daily medians may be labelled cr or slope_cr.
+    column = "cr" if "cr" in gp else "slope_cr"
+    if column not in gp:
+        raise ValueError("Supply Read codes and values or daily creatinine in cr")
+    if gp.duplicated(["id", "date"]).any():
+        raise ValueError("Supply one daily median per participant and day")
+    return gp.loc[gp[column].between(10, 1500), ["id", "date", column]].rename(
+        columns={column: "cr"})
+
+
 def prepare_labs(base, gp, slope):
     """Prefer the repeat assessment over a primary care result on the same day."""
     repeat_cr = base.repeat_cr if slope else base.repeat_cr.fillna(base.repeat_alt)
     visit = pd.DataFrame({"date": base.repeat_date, "age": base.repeat_age,
                           "cr": repeat_cr, "cy": base.repeat_cy}).reset_index()
-    cr = "slope_cr" if slope else "event_cr"
-    primary = gp[["id", "date", cr]].rename(columns={cr: "cr"}).copy()
+    primary = gp.copy()
     primary["age"] = (primary.id.map(base.age) + primary.date.dt.year
                       - primary.id.map(base.baseline_date.dt.year))
     labs = pd.concat([visit, primary], ignore_index=True).dropna(subset=["cr", "date"])
@@ -62,15 +82,15 @@ def slopes(base, gp):
 
 def events(base, gp, records):
     # Use a nearby primary care result only when both baseline assays are missing.
-    near = gp.dropna(subset=["event_cr"]).join(base.baseline_date, on="id")
+    near = gp.join(base.baseline_date, on="id")
     near = near[near.date.between(near.baseline_date - pd.DateOffset(months=2),
                                   near.baseline_date + pd.DateOffset(months=1))].copy()
     near["distance"] = (near.date - near.baseline_date).abs()
     near = near.sort_values(["id", "distance", "date"]).drop_duplicates("id")
     near = near.set_index("id").reindex(base.index)
     cr = base.cr.fillna(base.alt)
-    use_gp = cr.isna() & near.event_cr.notna()
-    cr = cr.fillna(near.event_cr)
+    use_gp = cr.isna() & near.cr.notna()
+    cr = cr.fillna(near.cr)
     start = base.baseline_date.mask(use_gp & near.date.gt(base.baseline_date), near.date)
     end = earliest(base.end, base.baseline_date + pd.DateOffset(years=10))
     end = end.clip(upper=pd.Timestamp("2022-05-31"))
@@ -111,9 +131,7 @@ def build(roster, gp, records):
         raise ValueError("Code female as 0 or 1")
     base["female"] = base.female.astype(bool)
     base["end"] = earliest(base.death_date, base.loss_date).fillna(pd.Timestamp("2025-12-31"))
-    gp = gp[gp.id.isin(base.index)]
-    if gp.duplicated(["id", "date"]).any():
-        raise ValueError("Supply one primary care row per participant and day")
+    gp = primary_care_creatinine(gp.loc[gp.id.isin(base.index)])
     return slopes(base, gp), events(base, gp, records)
 
 

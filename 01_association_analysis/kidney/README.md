@@ -14,7 +14,7 @@ python ukb_kidney.py roster.csv primary_care.csv records.csv /path/to/output
 | `roster.csv` | `id,baseline_date,age,female,cr,cy,alt,uacr` | One row per participant. Female = 1, male = 0. Supply UACR in mg/g. |
 | Same roster | `repeat_date,repeat_age,repeat_cr,repeat_cy,repeat_alt` | First repeat assessment (instance 1). |
 | Same roster | `death_date,loss_date,contact_date` | First post-baseline contact across primary care through 2017, hospital episodes and repeat assessments. |
-| `primary_care.csv` | `id,date,slope_cr,event_cr` | One row per day with either creatinine series available. |
+| `primary_care.csv` | `id,date,read_2,read_3,value1,value2` | Primary care records, with `event_dt` as `date`. |
 | `records.csv` | `id,date,code` | Hospital, primary care and procedure records including pre-baseline history. |
 
 Use UKB fields 53 (visit date), 21003 (age), 30700 (creatinine, µmol/L)
@@ -24,15 +24,15 @@ for the combined UACR covariate.
 
 ### Primary care creatinine
 
-Use numeric values from 10 to 1,500 µmol/L and take daily medians.
-Read records cover 1990–2017. Take the first available numeric value of
-`value1` and `value2`.
+Both outcomes use the same daily serum creatinine measurements. Select
+records from 1990–2017 with Read v2 `44J3.` or Read v3 `XE2q5`, `44J3.`
+or `.44J3`. Use the first numeric value from `value1` and `value2`, retain
+10–1,500 µmol/L and take the median across records for each participant
+and date. The script applies these steps to the primary care records.
 
-- `slope_cr` uses Read v3 `XE2q5` or Read v2 `44J3.`
-- `event_cr` uses Read v3 descriptions matching `[Ss]erum [Cc]reatinine$`
-  and OMOP concept 37392176 with µmol/L units or a matching Read result
-  (including Read v2 `44J3.`). Deduplicate identical participant, date and
-  value combinations before computing the median.
+For prepared daily medians, supply `id,date,cr` in `primary_care.csv`.
+If the file contains `slope_cr` and `event_cr` instead, the script uses
+`slope_cr` for both outcomes.
 
 ### Kidney codes
 
