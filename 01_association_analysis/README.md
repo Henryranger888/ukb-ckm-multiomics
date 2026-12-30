@@ -38,10 +38,11 @@ Use one Parquet file per screen (S1.parquet to S20.parquet), plus
 kidney outcomes. Supply a unique participant key and one column per
 marker, with the names in `olink_features.txt` and `nmr_features.txt`,
 one per line in analysis order. Include baseline eGFR in S15 for S39.
-S40 uses S19 and S20. Use [the diabetes workflow](diabetes) to generate
-S17 and S18. Convert elapsed years to days by rounding 365.25 times the
-unrounded number of years to the nearest integer. Use the same marker
-processing as in the original screened panels.
+S40 uses S19 and S20. S17 and S18 use the supplied T2DM risk sets and
+retain the original event and follow-up dates. To convert unrounded years
+to days, multiply by 365.25 and round to the nearest integer. The historical
+E11 linkage remains provisional. The [diabetes workflow](diabetes) describes
+the separate reconstruction from directly keyed records.
 
 For the continuous nonrenal and incident disease screens use the prepared
 QC panels. Remove missing required clinical fields within each trait.
@@ -50,6 +51,14 @@ marker values on the QC panel before selecting the trait sample. Use
 observed finite markers for the two cross-sectional kidney phenotypes,
 so N can vary between assays. The [kidney guide](kidney) describes
 imputation and clipping for longitudinal kidney outcomes separately.
+
+For the known-status smoking sensitivity, restrict each prepared Olink
+input to 0, 1 and 2 in field 20116 before fitting. The model omits the
+declined indicator when no one declined. Leave NMR inputs unchanged.
+For the triglyceride sensitivity, replace positive `tg_baseline` values
+with their natural logarithms in a copy of each TG input. Check for
+nonpositive values first. Preserve the assay columns and participant set.
+Run S7 and S8 on these copies and calculate q values within each panel.
 
 ## CAD
 

@@ -38,9 +38,9 @@ DBP plus treatment flags and applies the specified adjustments once.
 - [CAD](01_association_analysis/cad.py) derives incident CAD and censoring.
 - [Kidney endpoints](01_association_analysis/kidney) cover slope, the
   composite event, and the subgroup without baseline CKD.
-- [Diabetes](01_association_analysis/diabetes) requires first-occurrence
-  dates keyed directly to participants in the same release. Check linkage
-  and adjudicate dates after death before using diabetes results.
+- [Diabetes](01_association_analysis/diabetes) is included in the full panel.
+  E11 dates in the supplied risk sets remain provisional. Rebuilding eligibility
+  requires first-occurrence dates keyed directly to participants in the same release.
 - The primary Cox estimates use unpenalized partial likelihood with Efron
   ties. Linear fits use a ridge penalty of 0.01. Apply Benjamini–Hochberg
   correction separately to the complete screen for each outcome and panel.
@@ -140,8 +140,7 @@ and risk sets plus the previously estimated genetic and ARIC data.
 ```bash
 python 01_association_analysis/run_panel.py "$PREPARED" "$OUT/screens"
 python 01_association_analysis/sensitivity.py "$OUT/screens" "$OUT/comparisons"
-python 02_genetics_coloc_smr/assemble.py "$OUT/screens" "$INPUTS" "$OUT/without_diabetes"
-python 02_genetics_coloc_smr/assemble.py "$OUT/screens" "$INPUTS" "$OUT/tables" --diabetes-status provisional
+python 02_genetics_coloc_smr/assemble.py "$OUT/screens" "$INPUTS" "$OUT/tables"
 python 03_figures/panel_figures.py "$OUT/screens" "$OUT/tables" "$OUT/figures"
 Rscript 03_figures/figure5/5c/figure_5.R "$OUT/tables"
 cp "$INPUTS"/kegg_*.tsv "$OUT/tables/enrichment_inputs/"
@@ -149,14 +148,10 @@ python 03_figures/enrichment/reproduce.py "$OUT/tables/enrichment_inputs" "$OUT/
 ```
 
 - `PREPARED` contains the files in the [clinical guide](01_association_analysis).
-  Use the full approved roster to construct each risk set. Replaying an
-  existing diabetes table tests estimation only. Keep the provisional label
-  for the full-panel replay. The default assembly excludes S17, S18 and
-  T2DM genetic rows before computing tiers, scores or external eligibility.
-  The two assemblies require separate, empty output directories.
-  The full-panel plots and enrichment use the provisional assembly.
-  Check directly keyed source dates, eligibility, follow-up, event timing
-  and refreshed marker matrices before interpreting diabetes results.
+  If the panel results already exist, start with `assemble.py` and use a fresh
+  output directory. Assembly includes S17, S18 and the T2DM genetic leads
+  in the tiers, hub scores, external comparisons and enrichment inputs.
+  See the [source checks](01_association_analysis/diabetes) for linkage and timing checks.
 - `INPUTS/leads.csv` contains the combined lead rows from the [genetics
   workflow](02_genetics_coloc_smr) with columns `omic_type,trait,feature,
   chrom,pos,lead_snp,pp_h4,smr_p,heidi_p`. Include missing test results.
@@ -176,8 +171,8 @@ python 03_figures/enrichment/reproduce.py "$OUT/tables/enrichment_inputs" "$OUT/
   is on the HR scale. S43 uses log HR throughout. The assembled tables include
   lead evidence, pairwise evidence tiers, hub rankings, 5,000 draws at a fixed
   lipid weight, the 0.33 lipid-weight comparison, and clinical replication.
-  A dependency check removes T2DM links before reselecting hubs and tests.
-  It does not estimate a new diabetes endpoint.
+  The S43 field `requires_diabetes_link` flags T2DM comparisons and comparisons
+  for hubs whose two qualifying traits include T2DM.
 
 Use [config/config.example.sh](config/config.example.sh) for the separate
 genetic workflows. Store any local configuration outside version control.

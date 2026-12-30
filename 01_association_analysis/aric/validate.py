@@ -71,12 +71,15 @@ def prepare(data, protein, trait):
     return frame, covars
 
 
-def design(frame, covars, trait, model):
+def design(frame, covars, trait, model, *, archived_smoking=False):
     x = frame[covars].copy()
-    if trait in OLS:
+    if not archived_smoking or trait in OLS:
+        pos = x.columns.get_loc("smoking")
         smoking = x.pop("smoking")
-        x["current"] = (smoking == 2).astype(float)
-        x["former"] = (smoking == 1).astype(float)
+        if not smoking.isin([0, 1, 2]).all():
+            raise ValueError("Expected known smoking status in the analysis sample")
+        x.insert(pos, "current", smoking.eq(2).astype(float))
+        x.insert(pos + 1, "former", smoking.eq(1).astype(float))
     if model == "pc":
         x[PCS] = frame[PCS].apply(standardize)
     else:
@@ -117,7 +120,22 @@ def fit_cox(x, frame, penalty):
     return r["coef"], r["se(coef)"], r["coef lower 95%"], r["coef upper 95%"], r["p"]
 
 
-def validate(data, pairs, cox_penalty=0.):
+def visit5_smoking(raw):
+    """Map ARIC CIGT52 codes to never 0, former 1, current 2, unknown missing."""
+    raw = pd.to_numeric(raw, errors="raise")
+    if not raw.dropna().isin([1, 2, 3, 4]).all():
+        raise ValueError("Unexpected Visit 5 CIGT52 code")
+    return raw.map({1: 2., 2: 1., 3: 0., 4: np.nan})
+
+
+def validate(data, pairs, cox_penalty=0., *, archived_smoking=False):
+    if "CIGT52" in data:
+        smoking = visit5_smoking(data.CIGT52)
+        if "smoking" in data and not np.allclose(
+                data.smoking.to_numpy(dtype=float, na_value=np.nan),
+                smoking.to_numpy(dtype=float, na_value=np.nan), rtol=0, atol=0, equal_nan=True):
+            raise ValueError("CIGT52 and harmonized smoking disagree")
+        data = data.assign(smoking=smoking)
     if "key" in data and (data.key.isna().any() or data.key.duplicated().any()):
         raise ValueError("Supply one ARIC record per participant")
     if not data.male.dropna().isin([0, 1]).all() or not data.smoking.dropna().isin([0, 1, 2]).all():
@@ -140,7 +158,7 @@ def validate(data, pairs, cox_penalty=0.):
             subset = full.dropna(subset=PCS)
             samples.update(subset=subset, pc=subset)
         for model, frame in samples.items():
-            x = design(frame, covars, trait, model)
+            x = design(frame, covars, trait, model, archived_smoking=archived_smoking)
             if trait in EVENTS:
                 penalty = cox_penalty
                 b, se, lo, hi, p = fit_cox(x, frame, penalty)
@@ -170,6 +188,8 @@ def main():
     parser.add_argument("pairs", help="UKB comparison set CSV")
     parser.add_argument("output", help="Aggregate associations CSV")
     parser.add_argument("--cox-penalty", type=float, choices=[0., .01], default=0.)
+    parser.add_argument("--archived-smoking", action="store_true",
+                        help="Replay the earlier numeric smoking term for traits other than HDL-C and TG")
     parser.add_argument("--visits", help="Longitudinal eGFR measurements CSV")
     parser.add_argument("--hospital", help="Hospital diagnosis and procedure codes CSV")
     parser.add_argument("--kidney-rule", choices=["creatinine_both", "paired_if_available"],
@@ -185,7 +205,8 @@ def main():
         visits = pd.read_csv(args.visits, dtype={"key": str})
         codes = pd.read_csv(args.hospital, dtype={"key": str, "code": str})
         data = derive_kidney(data, visits, codes, args.kidney_rule or "creatinine_both")
-    results = validate(data, pd.read_csv(args.pairs), args.cox_penalty)
+    results = validate(data, pd.read_csv(args.pairs), args.cox_penalty,
+                       archived_smoking=args.archived_smoking)
     results.to_csv(args.output, index=False)
     for model, rows in results.groupby("model", sort=False):
         print(model, "pairs", len(rows), "same direction", rows.same_direction.sum(),

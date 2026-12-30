@@ -1,6 +1,10 @@
 # UK Biobank incident type 2 diabetes
 
-This module reconstructs eligibility and follow-up for the protein and metabolite analyses. It runs in memory. It contains no participant records and does not generate results without study inputs.
+## Supplied analysis files
+
+The [panel driver](../run_panel.py) fits S17 and S18 on the supplied risk sets. The [table assembly](../../02_genetics_coloc_smr/assemble.py) uses those estimates and the T2DM genetic leads. Both steps preserve the supplied eligibility, events and follow-up. Neither step calls the reconstruction below.
+
+The supplied risk sets use a row-position join for field 130708. The row order differs between the ID and date exports. Treat these estimates as provisional pending reconciliation by participant ID.
 
 ## Establish the participant keys
 

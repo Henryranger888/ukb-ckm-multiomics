@@ -17,7 +17,7 @@ python validate.py visit5.csv ukb_pairs.csv aric_estimates.csv
   with UKB q < 0.05.
 - `visit5.csv` contains one row per participant with the log2 ANML SomaScan
   sample measurements passing QC. Use the `SeqId_` columns in `ASSAYS`.
-  Include `age`, `male` (0/1), `smoking` (never 0, former 1, current 2),
+  Include `age`, `male` (0/1), `CIGT52` or harmonized `smoking`,
   `race` and `center` (reference levels W and F). Include `PC1` through
   `PC10` for the matched-subset comparisons. Leave missing values blank.
 
@@ -64,14 +64,28 @@ all days relative to one origin. Provide the following inputs.
 
 ## Models and comparison
 
+The Visit 5 reader maps `CIGT52` 1 (current), 2 (former) and 3 (never) to
+`smoking` 2, 1 and 0 respectively. Leave unknown (4) and missing responses
+blank in `smoking`. If both columns are supplied the values must agree.
+Exclude unknown and missing status. All traits and PC comparisons
+use separate current and former indicators with never as reference.
+To reproduce the earlier S43 estimates, use `--archived-smoking`. This
+retains categorical smoking for HDL-C and triglycerides and uses a single
+numeric term for the other traits.
+
 Protein values are capped at the median ±5 median absolute deviations and
-standardized. HDL-C and triglycerides use OLS and categorical smoking.
+standardized. HDL-C and triglycerides use OLS with standardized outcomes.
+For the log-TG sensitivity, use the natural logarithm of positive
+`tg_mg_dl` values before standardization and pair these results with
+UKB log-TG estimates for the same proteins. Check the input range and
+confirm the same participants qualify for each model.
 LDL-C, diastolic pressure and slope use linear ridge regression (0.01).
 Cox models are unpenalized by default, as in Table S43. To fit ridge-penalized
 Cox models, pass `--cox-penalty 0.01` and supply matching UKB estimates.
 Kidney models include raw UACR, with baseline eGFR added for events.
 
-The primary model uses race and field center. The two subset models use
+The primary model uses race and field center indicators, with White and
+center F as reference groups. The two subset models use
 identical participants with complete PCs and either race and field center
 or the first ten PCs. Results include model-scale coefficients and 95% CIs
 (log HR for events). Replication requires matching directions and a two-sided

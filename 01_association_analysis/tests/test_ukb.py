@@ -52,6 +52,16 @@ class Models(unittest.TestCase):
         with self.assertRaises(ValueError):
             models.prepare(df, "olink", "bmi")
 
+    def test_known_smoking_only(self):
+        df = clinical_frame(50)
+        known = df[df.smoking_status.isin([0, 1, 2])]
+        for trait in models.LINEAR + models.COX:
+            frame, cov = models.prepare(known, "olink", trait)
+            self.assertEqual(len(frame), 30)
+            self.assertIn("current", cov)
+            self.assertIn("former", cov)
+            self.assertNotIn("declined", cov)
+
     def test_medication_adjustments_and_renal_covariates(self):
         df = clinical_frame()
         for trait, expected in [("ldl", df.ldl_baseline / 0.7), ("sbp", df.sbp_baseline + 15),

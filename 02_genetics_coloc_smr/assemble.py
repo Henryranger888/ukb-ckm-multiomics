@@ -1,4 +1,4 @@
-"""Combine panel screens with colocalization leads and external estimates."""
+"""Combine S1–S20 with genetic leads and external estimates. T2DM remains provisional."""
 from pathlib import Path
 import argparse
 import subprocess
@@ -22,18 +22,16 @@ def read(path):
     return pd.read_csv(path, float_precision="round_trip")
 
 
-def clinical(src, withhold=False):
+def clinical(src):
     frames = []
     for j in range(1, 21):
-        if withhold and j in (17, 18):
-            continue
         a = read(src / f"S{j}.csv")
         if j % 2:
             a["feature"] = a.feature.str.upper()
         a["table"] = f"S{j}"
         a["trait"] = TRAITS[(j-1)//2]
         a["omic_type"] = "proteomics" if j % 2 else "metabolomics"
-        if a.feature.duplicated().any() or a[["p", "q", "beta"]].isna().any().any():
+        if a.empty or a.feature.duplicated().any() or a[["p", "q", "beta"]].isna().any().any():
             raise ValueError(f"Duplicate or incomplete results in S{j}")
         frames.append(a)
     return pd.concat(frames, ignore_index=True)
@@ -114,17 +112,15 @@ def direction_table(a, top, effects):
     return r.assign(aligned_effect=aligned, same_sign=r.smr_beta*np.asarray(aligned) > 0)
 
 
-def main(src, inputs, dest, status):
-    if status not in ("provisional", "withheld"):
-        raise ValueError("Choose withheld or provisional for the diabetes endpoint")
+def main(src, inputs, dest):
     if dest.exists() and any(dest.iterdir()):
         raise ValueError("Use a fresh output directory for each analysis")
-    dest.mkdir(parents=True, exist_ok=True)
-    (dest / "diabetes_status.txt").write_text(status + "\n")
-    a = clinical(src, withhold=status == "withheld")
+    a = clinical(src)
     leads = read(inputs / "leads.csv")
-    if status == "withheld":
-        leads = leads[leads.trait.ne("T2DM")].copy()
+    if set(leads.loc[leads.trait.eq("T2DM"), "omic_type"]) != {"proteomics", "metabolomics"}:
+        raise ValueError("Supply the T2DM genetic leads for both panels")
+    dest.mkdir(parents=True, exist_ok=True)
+    (dest / "diabetes_status.txt").write_text("provisional\n")
     loci, pairs = assign_tiers(leads, a)
     _, strict = assign_tiers(leads, a, .05)
     top = pairs[pairs.tier == 1].copy()
@@ -143,10 +139,6 @@ def main(src, inputs, dest, status):
         compare["status"] = compare.pop("_merge").map(
             {"left_only": "lost", "right_only": "gained", "both": "retained"})
         compare.to_csv(dest / "membership.csv", index=False)
-    # Check dependence of eligibility on the T2DM trait without redefining cases.
-    remaining = top[top.trait.ne("T2DM")]
-    retained_hubs = hub_scores(remaining)
-    retained_hubs.to_csv(dest / "hubs_without_diabetes_links.csv", index=False)
     hubs = hub_scores(top)
     folder = dest / "figure5"
     folder.mkdir(exist_ok=True)
@@ -157,12 +149,12 @@ def main(src, inputs, dest, status):
     directions.to_csv(dest / "directions.csv", index=False)
     external = read(inputs / "aric.csv")
     aric = aric_table(a, hubs, external, top)
-    aric["requires_diabetes_link"] = (~aric.gene.isin(retained_hubs.protein) |
-                                      aric.trait.eq(LABEL["T2DM"]))
+    # Hubs require two distinct traits. A two-trait hub needs both of its links.
+    proteins = top.loc[top.omic_type.eq("proteomics")]
+    two_traits = proteins.groupby("feature").trait.transform("nunique").eq(2)
+    dependent = proteins.loc[two_traits & proteins.trait.eq("T2DM"), "feature"]
+    aric["requires_diabetes_link"] = aric.gene.isin(dependent) | aric.trait.eq(LABEL["T2DM"])
     aric.to_csv(dest / "S43.csv", index=False)
-    if status == "provisional":
-        aric_table(a[a.trait.ne("T2DM")], retained_hubs, external, remaining).to_csv(
-            dest / "eligible_without_diabetes_links.csv", index=False)
     # Build enrichment inputs from the exact Olink screens, retaining all markers.
     pathway = dest / "enrichment_inputs"
     pathway.mkdir(exist_ok=True)
@@ -185,6 +177,5 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for arg in ("screens", "inputs", "dest"):
         parser.add_argument(arg, type=Path)
-    parser.add_argument("--diabetes-status", choices=["withheld", "provisional"], default="withheld")
     args = parser.parse_args()
-    main(args.screens, args.inputs, args.dest, args.diabetes_status)
+    main(args.screens, args.inputs, args.dest)

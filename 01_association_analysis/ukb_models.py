@@ -77,6 +77,8 @@ def prepare(df, panel, trait):
     keep = keep.fillna(False)
     if not keep.any():
         raise ValueError("No participants pass the clinical eligibility rules")
+    if panel == "olink" and not frame.loc[keep, "declined"].any():
+        cov.remove("declined")
     return (frame if keep.all() else frame.loc[keep]), cov
 
 
