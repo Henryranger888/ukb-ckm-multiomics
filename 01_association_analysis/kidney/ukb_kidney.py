@@ -7,12 +7,33 @@ import numpy as np
 import pandas as pd
 
 
-# OMOP procedure concepts for dialysis treatment and access procedures.
-DIALYSIS = {
-    4120120, 4032243, 4324124, 4146536, 4108838, 4080242, 4080169, 4323627,
-    4140007, 4338539, 4107732, 4140589, 4335329, 4156957, 4300838, 4325212,
-    4229839, 4086914, 4021014, 4021037, 4030831, 4280208,
-}
+# Apply the same narrow code list to prior disease and incident events.
+# ICD diagnosis dates come from the paired hospital fields, supplemented
+# by episode starts for Z99.2/T86.1. Read v3 codes are case sensitive.
+ICD = {"N180", "N185", "Z940", "Z992", "T861"}
+GP_KIDNEY_FAILURE = {"X30J0", "X30J1", "X30J2", "XaLHK", "XaO41", "XaO42",
+                     "XacAf", "XacAh", "XacAi"}
+GP_TRANSPLANT = {"14S2.", "X30Md", "Xa3x6", "Xaa2O", "Xaa2Q", "ZV420"}
+GP_DIALYSIS = {"7L1A.", "7L1A1", "7L1A2", "XE0Jg", "Xa8S7", "XaMMt",
+               "X40c3", "Xa9zl", "X30J2", "ZV451", "ZVu3G"}
+DIALYSIS = {4120120, 4032243, 4324124, 4146536, 4080169, 4323627}
+
+
+def clinical_codes(records):
+    """Retain specific diagnoses, direct dialysis treatment and status codes."""
+    code = records.code.astype("string").str.strip()
+    if code.str.lower().eq("dialysis").any():
+        raise ValueError("Supply individual dialysis codes rather than a pooled dialysis label")
+    icd = code.str.replace(".", "", regex=False).str.upper()
+    other = code.isin(GP_KIDNEY_FAILURE | GP_TRANSPLANT | GP_DIALYSIS)
+    procedure = pd.to_numeric(code, errors="coerce").isin(DIALYSIS)
+    return records.loc[icd.isin(ICD) | other | procedure, ["id", "date"]].dropna()
+
+
+def baseline_uacr(albumin, flag, urine_cr):
+    """UKB 30500, 30505 and 30510 at instance 0. Output is mg/g to two decimals."""
+    alb = albumin.mask(flag.eq("<6.7").fillna(False), 6.7)
+    return (alb / (urine_cr.where(urine_cr > 0) * 0.000113)).round(2)
 
 
 def egfr(creatinine, age, female, cystatin=None):
@@ -42,14 +63,11 @@ def primary_care_creatinine(gp):
         labs = labs.loc[labs.cr.between(10, 1500)]
         return labs.groupby(["id", "date"], as_index=False, sort=False).cr.median()
 
-    # Prepared daily medians may be labelled cr or slope_cr.
-    column = "cr" if "cr" in gp else "slope_cr"
-    if column not in gp:
+    if "cr" not in gp:
         raise ValueError("Supply Read codes and values or daily creatinine in cr")
     if gp.duplicated(["id", "date"]).any():
         raise ValueError("Supply one daily median per participant and day")
-    return gp.loc[gp[column].between(10, 1500), ["id", "date", column]].rename(
-        columns={column: "cr"})
+    return gp.loc[gp.cr.between(10, 1500), ["id", "date", "cr"]]
 
 
 def prepare_labs(base, gp, slope):
@@ -58,6 +76,7 @@ def prepare_labs(base, gp, slope):
     visit = pd.DataFrame({"date": base.repeat_date, "age": base.repeat_age,
                           "cr": repeat_cr, "cy": base.repeat_cy}).reset_index()
     primary = gp.copy()
+    primary["cy"] = np.nan
     primary["age"] = (primary.id.map(base.age) + primary.date.dt.year
                       - primary.id.map(base.baseline_date.dt.year))
     labs = pd.concat([visit, primary], ignore_index=True).dropna(subset=["cr", "date"])
@@ -77,10 +96,10 @@ def slopes(base, gp):
     final = egfr(last.cr, last.age, last.female, last.cy).where(dual, last.egfr_cr)
     years = (last.date - b.baseline_date).dt.days / 365.25
     return pd.DataFrame({"slope": (final - initial) / years, "years": years,
-                         "combined_both": dual, "uacr": b.uacr}).dropna()
+                         "combined_both": dual, "uacr_mg_g_i0": b.uacr_mg_g_i0}).dropna()
 
 
-def events(base, gp, records):
+def events(base, gp, records, pre_filter=False):
     # Use a nearby primary care result only when both baseline assays are missing.
     near = gp.join(base.baseline_date, on="id")
     near = near[near.date.between(near.baseline_date - pd.DateOffset(months=2),
@@ -106,33 +125,35 @@ def events(base, gp, records):
     labs = prepare_labs(base, gp, slope=False)
     labs = labs[in_window(labs)]
     decline = first(labs[labs.egfr_cr.le(0.60 * labs.id.map(cr_only))])
-    code = records.code.astype(str).str.replace(".", "", regex=False).str.upper()
-    qualifying = code.isin(["N185", "N180", "Z940", "DIALYSIS"])
-    qualifying |= pd.to_numeric(records.code, errors="coerce").isin(DIALYSIS)
-    codes = records[qualifying]
+    codes = clinical_codes(records)
     prior = first(codes[codes.date.le(codes.id.map(base.baseline_date))])
     incident = first(codes[in_window(codes)])
     outcome = earliest(decline, incident)
-    contact = earliest(base.contact_date, base.death_date, first(labs), incident)
+    contact = earliest(base.contact_date.where(base.contact_date.gt(base.baseline_date)),
+                       base.death_date, first(labs), incident)
     follow_up = (outcome.fillna(end) - base.baseline_date).dt.days
-    at_risk = (prior.isna() & adjustment.ge(15) & contact.le(end) & follow_up.gt(30))
+    at_risk = prior.isna() & cr.notna() & end.gt(base.baseline_date) & contact.le(end)
+    if not pre_filter:
+        at_risk &= adjustment.ge(15) & follow_up.gt(30)
     df = pd.DataFrame({"days": follow_up - 30, "event": outcome.notna().astype(int),
-                       "baseline_egfr": adjustment, "uacr": base.uacr})
-    df["without_ckd"] = adjustment.ge(60) & base.uacr.lt(30)
+                       "baseline_egfr": adjustment, "uacr_mg_g_i0": base.uacr_mg_g_i0})
+    df["without_ckd"] = adjustment.ge(60) & base.uacr_mg_g_i0.lt(30)
     return df[at_risk].dropna()
 
 
-def build(roster, gp, records):
+def build(roster, gp, records, pre_filter=False):
+    """Use pre_filter=True for the event marker clipping roster before final filters."""
     if roster.id.isna().any() or not roster.id.is_unique:
         raise ValueError("Supply one nonmissing key per participant")
     base = roster.set_index("id").copy()
-    base = base.dropna(subset=["baseline_date", "age", "female"])
+    base = base.dropna(subset=["baseline_date", "age", "female", "uacr_mg_g_i0"])
     if not base.female.isin([0, 1]).all():
         raise ValueError("Code female as 0 or 1")
     base["female"] = base.female.astype(bool)
-    base["end"] = earliest(base.death_date, base.loss_date).fillna(pd.Timestamp("2025-12-31"))
+    cap = pd.Timestamp("2025-12-31")
+    base["end"] = earliest(base.death_date, base.loss_date).fillna(cap).clip(upper=cap)
     gp = primary_care_creatinine(gp.loc[gp.id.isin(base.index)])
-    return slopes(base, gp), events(base, gp, records)
+    return slopes(base, gp), events(base, gp, records, pre_filter=pre_filter)
 
 
 def main():

@@ -12,7 +12,8 @@ and covariates retain their supplied units.
 
 For proteomic BMI, HDL-C and triglycerides use --model standardized-ridge.
 The feature, outcome, age and genetic PCs are scaled by their sample SDs.
-Supply sex and two binary smoking indicators (status == 1 and status == 2).
+For all Olink models use sex and separate former, current and declined
+smoking indicators, with never as reference. Omit smoking in NMR models.
 Use separate columns for thyroglobulin (tg) and triglycerides (tg_baseline).
 
 Use --normal-ci for the 1.96 x SE limits in the six nonrenal protein tables.

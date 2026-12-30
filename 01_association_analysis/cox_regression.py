@@ -7,10 +7,10 @@ Supply one row per eligible participant, positive follow-up times, a binary
 event indicator, numeric covariates and preprocessed biomarkers. Each model
 uses complete cases for that feature. HRs are per sample SD of the feature.
 
-The UK Biobank screen uses the lifelines L2 penalty of 0.01. The weight of
-the penalty scales with sample size. The script also fits each feature on
-the same rows with zero penalty and writes these estimates in *_unpen
-columns. Benjamini-Hochberg adjustment is separate for each set of fits.
+Use --penalizer 0 (the default) for unpenalized UK Biobank models. For
+an optional penalized comparison, pass a positive lifelines L2 penalty.
+This also fits the same rows without penalty in *_unpen columns unless
+--no-unpenalized is set. Each set has its own Benjamini-Hochberg correction.
 """
 
 import argparse
@@ -35,7 +35,7 @@ EVENT_COL      = "event"
 COVARIATES     = ["C1", "C2", "C3"]
 FEATURES       = None                  # optional list instead of prefix matching
 FEATURE_PREFIX = "feat_"
-PENALIZER      = 0.01
+PENALIZER      = 0.0
 MIN_N          = 100
 MIN_EVENTS     = 10
 
