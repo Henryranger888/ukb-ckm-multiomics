@@ -84,7 +84,10 @@ create_prot_panel <- function(data, effect_col, trait_name, effect_type, tier3_f
   df$effect_plot <- pmax(pmin(df$effect, x_cap), -x_cap)  # Winsorize effect size
   x_max <- x_cap
   df$p_plot <- pmin(df$neg_log10_p, p_cap)
-  df$is_tier3 <- toupper(df$feature) %in% toupper(tier3_features)
+  df$pvalue <- 10^(-df$neg_log10_p)
+  df$fdr <- p.adjust(df$pvalue, method = "fdr")
+  df$fdr_sig <- df$fdr < 0.05
+  df$is_tier3 <- df$fdr_sig & toupper(df$feature) %in% toupper(tier3_features)
 
   # Get high-confidence proteins for this trait
   high_conf <- if (!is.null(HIGH_CONF_PROTEINS[[trait_name]])) toupper(HIGH_CONF_PROTEINS[[trait_name]]) else character(0)
@@ -98,9 +101,6 @@ create_prot_panel <- function(data, effect_col, trait_name, effect_type, tier3_f
   )
 
   # Calculate FDR threshold
-  df$pvalue <- 10^(-df$neg_log10_p)
-  df$fdr <- p.adjust(df$pvalue, method = "fdr")
-  df$fdr_sig <- df$fdr < 0.05
   if (any(df$fdr_sig)) {
     fdr_threshold_p <- max(df$pvalue[df$fdr_sig], na.rm = TRUE)
     fdr_thresh <- -log10(fdr_threshold_p)
@@ -182,13 +182,13 @@ create_meta_panel <- function(data, effect_col, trait_name, effect_type, tier3_f
   df$effect_plot <- pmax(pmin(df$effect, x_cap), -x_cap)  # Winsorize effect size
   x_max <- x_cap
   df$p_plot <- pmin(df$neg_log10_p, p_cap)
-  df$is_tier3 <- df$feature %in% tier3_features
-  df$highlight <- ifelse(df$is_tier3, "Tier 1", "Other")
-
-  # Calculate FDR threshold
   df$pvalue <- 10^(-df$neg_log10_p)
   df$fdr <- p.adjust(df$pvalue, method = "fdr")
   df$fdr_sig <- df$fdr < 0.05
+  df$is_tier3 <- df$fdr_sig & df$feature %in% tier3_features
+  df$highlight <- ifelse(df$is_tier3, "Tier 1", "Other")
+
+  # Calculate FDR threshold
   if (any(df$fdr_sig)) {
     fdr_threshold_p <- max(df$pvalue[df$fdr_sig], na.rm = TRUE)
     fdr_thresh <- -log10(fdr_threshold_p)
@@ -369,7 +369,7 @@ ggsave("miami_plots/miami_combined_key_traits.png", combined, width = 16, height
 legend_plot <- ggplot() +
   # CTSB - Cross-trait pleiotropic hub (cyan/teal)
   geom_point(aes(x = 1, y = 3), fill = CTSB_COLOR, color = "black", size = 4, shape = 21, stroke = 0.6) +
-  annotate("text", x = 1.35, y = 3, label = "Cross-trait pleiotropic hub (CTSB)",
+  annotate("text", x = 1.35, y = 3, label = "Multi-trait protein (CTSB)",
            hjust = 0, size = 3.2, color = "black") +
   # High-Confidence - Gold (Tier 1 with literature evidence)
   geom_point(aes(x = 1, y = 2.5), fill = GOLD_COLOR, color = "grey30", size = 3.5, shape = 21, stroke = 0.4) +
@@ -377,7 +377,7 @@ legend_plot <- ggplot() +
            hjust = 0, size = 3.2, color = "black") +
   # Tier 1 - Red (SMR + HEIDI)
   geom_point(aes(x = 1, y = 2), fill = TIER1_COLOR, color = "grey50", size = 3.2, shape = 21, stroke = 0.25) +
-  annotate("text", x = 1.35, y = 2, label = "Tier 1 (SMR P < 0.05 & HEIDI P > 0.05)",
+  annotate("text", x = 1.35, y = 2, label = "Tier 1 with endpoint q < 0.05",
            hjust = 0, size = 3.2, color = "black") +
   # Gray dot - Other (faded)
   geom_point(aes(x = 1, y = 1.5), color = GRAY, size = 2.5, alpha = 0.4) +

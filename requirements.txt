@@ -1,11 +1,9 @@
-# Python dependencies for the UKB CKM multi-omics analysis
-# Tested with Python 3.14. Versions below are those used for the analysis;
-# newer patch releases are generally compatible.
-
-pandas==3.0.0
-numpy==2.4.1
-scipy                      # t distribution for the linear models
-statsmodels==0.14.6        # Benjamini-Hochberg FDR
-lifelines==0.30.0          # Cox proportional-hazards models
-matplotlib==3.10.8         # LocusZoom-style regional plots
-requests>=2.31.0           # annotation / LocusZoom API calls
+# Python 3.14 clinical and table workflow
+pandas==2.3.3
+numpy==2.4.0
+scipy==1.17.0
+statsmodels==0.15.0
+lifelines==0.30.0
+matplotlib==3.10.8
+pyarrow==27.0.0
+requests>=2.31.0

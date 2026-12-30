@@ -14,10 +14,11 @@ channels:
 dependencies:
   # --- Python ---
   - python=3.14
-  - pandas=3.0.0
-  - numpy=2.4.1
-  - scipy
-  - statsmodels=0.14.6
+  - pandas=2.3.3
+  - numpy=2.4.0
+  - scipy=1.17.0
+  - pyarrow=27.0.0
+  - statsmodels=0.15.0
   - lifelines=0.30.0
   - matplotlib=3.10.8
   - requests

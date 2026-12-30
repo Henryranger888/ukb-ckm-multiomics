@@ -27,28 +27,24 @@ association ──► genetics (coloc / SMR) ──► figures
 
 ### 1 · Association analysis (Python)
 
-Run each UKB model on one endpoint and omics layer at a time. Supply a
-prepared analysis table with the outcome, numeric covariates and biomarkers.
-Use `--covariates` and `--features` to specify columns. Each script applies
-Benjamini–Hochberg correction across features. The UKB models include age,
-sex and PC1–PC10, with smoking except in the baseline eGFR and UACR
-metabolite models. Apply the treatment adjustments to LDL-C and blood
-pressure before fitting the models.
+See [UKB model inputs and analysis rules](01_association_analysis/README.md).
+Every UKB screen uses sex, baseline age and the first ten genetic PCs. In
+Olink, use separate indicators for former smoking, current smoking and
+declining to answer, with never smoking as reference. Exclude blanks in
+Olink. In NMR, omit smoking from both eligibility and adjustment. Use
+recruitment UACR only. The panel driver takes measured LDL-C, SBP and
+DBP plus treatment flags and applies the specified adjustments once.
 
-- [`kidney/`](01_association_analysis/kidney) derives eGFR slope, the composite
-  kidney event and the subgroup without baseline CKD.
-- `linear_regression.py` uses ridge regression (0.01 added to the diagonal
-  of X′X). For proteomic BMI, HDL-C and triglycerides, use
-  `--model standardized-ridge` to standardize the protein, outcome, age and
-  genetic PCs by their sample SDs. Supply sex and two smoking indicators
-  as binary variables. Use `--normal-ci` for the 1.96 × SE intervals in the
-  six nonrenal protein tables.
-- `cox_regression.py` fits the screening model with `penalizer=0.01` and
-  an unpenalized model on the same participants. Columns ending in `_unpen`
-  contain the refit estimates, confidence limits, P values and FDR.
-  Use `--no-unpenalized` for screening alone or `--penalizer 0` for refits alone.
-- [`aric/`](01_association_analysis/aric) fits the Visit 5 validation models
-  and the matched genetic PC comparisons for Supplementary Table S43.
+- [CAD](01_association_analysis/cad.py) derives incident CAD and censoring.
+- [Kidney endpoints](01_association_analysis/kidney) cover slope, the
+  composite event, and the subgroup without baseline CKD.
+- [Diabetes](01_association_analysis/diabetes) requires first-occurrence
+  dates keyed directly to participants in the same release. Check linkage
+  and adjudicate dates after death before using diabetes results.
+- The primary Cox estimates use unpenalized partial likelihood with Efron
+  ties. Linear fits use a ridge penalty of 0.01. Apply Benjamini–Hochberg
+  correction separately to the complete screen for each outcome and panel.
+- [ARIC](01_association_analysis/aric) supplies external clinical validation.
 
 ### 2 · Genetics (R / Python / Bash)
 
@@ -67,7 +63,13 @@ server-based trans-pQTL analysis and the evidence criteria.
 
 ### 3 · Figures (R / Python)
 
-The table maps the plotting scripts to the manuscript panels.
+Use [panel_figures.py](03_figures/panel_figures.py) for Figures 2, 3,
+5A–B and 7 from the assembled clinical and genetic tables. Figure 7 uses
+the representative colocalization lead for each link. The [enrichment
+workflow](03_figures/enrichment) produces Figure 6 and Supplementary
+Figures 1 and 5, including all tested terms and their backgrounds.
+
+Additional panel scripts for the individual figure layouts are listed below.
 
 | Folder | Figure | Script(s) |
 |--------|--------|-----------|
@@ -80,7 +82,7 @@ The table maps the plotting scripts to the manuscript panels.
 | `figure6/` | Protein–trait heatmap, Figure 6B | `figure_6.R` |
 | `figure7/` | PhenoGram trait–chromosome plot, Figure 7 | `figure_7.R` |
 
-Figures 5A and 5B share [`hub_scores.R`](03_figures/figure5/hub_scores.R).
+The individual R scripts for Figures 5A and 5B share [`hub_scores.R`](03_figures/figure5/hub_scores.R).
 Both read `comprehensive_summary/tier3_heidi_pass.csv` under the data root,
 with one representative lead per protein–trait pair. The input flag `tier3`
 denotes manuscript Tier 1. Both panels include proteins linked to at least two traits.
@@ -106,7 +108,8 @@ write the heatmap to `forest_plots/`.
 ## Requirements
 
 - **Python 3.14** — see [`requirements.txt`](requirements.txt)
-  (pandas, numpy, scipy, statsmodels, lifelines, matplotlib, requests)
+  (pandas, numpy, scipy, statsmodels, lifelines, matplotlib, requests, pyarrow)
+- A C++17 compiler for the fast Cox solver
 - **R ≥ 4.3** — tidyverse, data.table, coloc, cowplot, patchwork, ggrepel, ggnewscale and moloc for S41
 - PLINK reference files and the [SMR](https://yanglab.westlake.edu.cn/software/smr/) executable for genetic follow-up
 
@@ -128,15 +131,52 @@ versions and moloc source used for the sensitivity analyses.
 
 ---
 
-## Running
+## Reproducing the tables
 
-1. Prepare the study-specific inputs and set the local paths in place of
-   `/path/to/data`. Run each model with `--help` to see its arguments.
-2. Copy [`config/config.example.sh`](config/config.example.sh) to
-   `config/config.sh` and edit the paths before sourcing it.
-3. Run the [genetics workflow](02_genetics_coloc_smr), saving tier outputs
-   under `comprehensive_summary/`. Keep the Figure 5 scripts together so
-   both panels can load the shared scoring function.
+Use local paths outside this checkout. Run these commands from the repository
+root. The table pipeline starts with protected, QC-processed marker matrices
+and risk sets plus the previously estimated genetic and ARIC data.
+
+```bash
+python 01_association_analysis/run_panel.py "$PREPARED" "$OUT/screens"
+python 01_association_analysis/sensitivity.py "$OUT/screens" "$OUT/comparisons"
+python 02_genetics_coloc_smr/assemble.py "$OUT/screens" "$INPUTS" "$OUT/tables" --diabetes-status provisional
+python 03_figures/panel_figures.py "$OUT/screens" "$OUT/tables" "$OUT/figures"
+Rscript 03_figures/figure5/5c/figure_5.R "$OUT/tables"
+cp "$INPUTS"/kegg_*.tsv "$OUT/tables/enrichment_inputs/"
+python 03_figures/enrichment/reproduce.py "$OUT/tables/enrichment_inputs" "$OUT/enrichment"
+```
+
+- `PREPARED` contains the files in the [clinical guide](01_association_analysis).
+  Use the full approved roster to construct each risk set. Replaying an
+  existing diabetes table tests estimation only. Keep the provisional label
+  until the directly keyed source dates, eligibility, follow-up, event audit
+  and refreshed marker matrices have been checked. The status argument
+  records provenance supplied by the analyst and cannot establish linkage.
+- `INPUTS/leads.csv` contains the combined lead rows from the [genetics
+  workflow](02_genetics_coloc_smr) with columns `omic_type,trait,feature,
+  chrom,pos,lead_snp,pp_h4,smr_p,heidi_p`. Include missing test results.
+  `directions.csv` supplies `protein,trait,lead,smr_beta` for the representative
+  leads. Optional `original.csv` contains `omic_type,trait,feature,q`
+  from the comparison screens. Keep the [KEGG snapshots](03_figures/enrichment)
+  in this folder as well.
+- `aric.csv` supplies mapped clinical results with `gene,trait,SeqId,aric,
+  aric_lo,aric_hi,aric_p,aric_n,ukb_sd,aric_sd`. Use the endpoint labels
+  in `assemble.py`. Supply β for continuous outcomes and log HR for events.
+  Include the outcome scales used in the rank comparison. Check the
+  mapped protein list whenever the hub set changes. The program checks for
+  missing eligible endpoints among mapped proteins. It reselects comparisons
+  from external estimates and keeps the ARIC models fixed.
+- `screens` contains S1–S20, baseline kidney fits, both S39 models and
+  both S40 restrictions. In the screen CSVs, Cox β denotes log HR and the CI
+  is on the HR scale. S43 uses log HR throughout. The assembled tables include
+  lead evidence, pairwise evidence tiers, hub rankings, 5,000 draws at a fixed
+  lipid weight, the 0.33 lipid-weight comparison, and clinical replication.
+  A dependency check removes T2DM links before reselecting hubs and tests.
+  It does not estimate a new diabetes endpoint.
+
+Use [config/config.example.sh](config/config.example.sh) for the separate
+genetic workflows. Store any local configuration outside version control.
 
 ---
 
