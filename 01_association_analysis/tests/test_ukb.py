@@ -100,6 +100,12 @@ class Models(unittest.TestCase):
                     self.assertAlmostEqual(a.beta * factor, b.beta)
 
 
+    def test_fast_minimum(self):
+        data = clinical_frame(102)
+        data.loc[:2, "marker"] = np.nan
+        with self.assertRaisesRegex(ValueError, "100 complete observations"):
+            models.run(data, ["marker"], "olink", "bmi", fast=True)
+
     def test_selected_ldl(self):
         df = clinical_frame(500)
         df["baseline_lipid_lowering_drug"] = np.arange(len(df)) % 3 == 0

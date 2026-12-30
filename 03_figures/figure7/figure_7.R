@@ -1,57 +1,23 @@
-# PhenoGram-Style Trait-Chromosome Plot
-# Using tier3_heidi_pass.csv as data source (HEIDI p > 0.01 for proteomics)
+# Figure 7. Representative colocalization lead for each Tier 1 protein–trait pair.
+suppressPackageStartupMessages({
+  library(dplyr)
+  library(ggplot2)
+  library(tidyr)
+  library(purrr)
+})
+args <- commandArgs(trailingOnly = TRUE)
+if (length(args) != 1) stop("Supply the assembled tables directory.")
+setwd(args[1])
+dir.create("figure7", showWarnings = FALSE)
+input <- read.csv("tier1.csv", stringsAsFactors = FALSE) %>%
+  filter(omic_type == "proteomics")
+stopifnot(nrow(input) > 0, !anyDuplicated(input[c("feature", "trait")]),
+          all(input$chrom %in% 1:22), all(input$pos > 0), all(input$tier == 1),
+          all(input$heidi_p > 0.01), all(input$smr_p > 0 & input$smr_p < .05))
+tier1_df <- input %>%
+  transmute(Trait = trait, Gene = feature, neglogP = -log10(smr_p),
+            Chr = as.character(chrom), Pos = pos)
 
-library(tidyverse)
-library(ggrepel)
-
-# -----------------------------------------------------------------------------
-# 1. Load Tier 3 Data (HEIDI p > 0.01 for proteomics)
-# -----------------------------------------------------------------------------
-
-setwd("/path/to/data/ukb_analysis")
-
-# DATA VERSION NOTE: the published figure used the tier list at the analysis freeze.
-# tier3_heidi_pass.csv was later regenerated (2026-01-29), adding 4 single-trait
-# proteins (BMP6, C2CD2L -> eGFR; NUDT5, FN1 -> CAD) that add 4 dots here. Gene
-# labels are unaffected (those require n_traits >= 2). Use the analysis-freeze
-# snapshot of this file to reproduce the published figure exactly.
-tier3_file <- "comprehensive_summary/tier3_heidi_pass.csv"
-tier3_df <- read_csv(tier3_file, show_col_types = FALSE)
-
-# Filter for proteomics tier3
-prot_tier3 <- tier3_df %>%
-  filter(omic_type == "proteomics", tier3 == TRUE) %>%
-  mutate(neglogP = -log10(pass_both_smr_p)) %>%
-  select(Trait = trait, Gene = feature, neglogP)
-
-cat("Loaded", nrow(prot_tier3), "proteomics Tier 3 (HEIDI pass) associations\n")
-
-# -----------------------------------------------------------------------------
-# 2. Load Chromosome Positions from pGWAS Files
-# -----------------------------------------------------------------------------
-
-smr_dir <- "check_smr"
-pgwas_files <- list.files(smr_dir, pattern = "_pGWAS\\.tsv$", full.names = TRUE)
-pgwas_files <- pgwas_files[!grepl("SUMMARY_pGWAS", pgwas_files)]
-
-get_positions <- function(file) {
-  df <- read_tsv(file, show_col_types = FALSE)
-  df %>%
-    select(Gene, Chr, Pos) %>%
-    mutate(Chr = as.character(Chr)) %>%
-    distinct(Gene, .keep_all = TRUE)
-}
-
-all_positions <- map_dfr(pgwas_files, get_positions) %>%
-  distinct(Gene, .keep_all = TRUE)
-
-# Join Tier3 data with positions
-tier1_df <- prot_tier3 %>%
-  inner_join(all_positions, by = "Gene")
-
-cat("After joining with positions:", nrow(tier1_df), "associations\n")
-
-# -----------------------------------------------------------------------------
 # 3. Chromosome Data and Cumulative Positions
 # -----------------------------------------------------------------------------
 
@@ -161,7 +127,7 @@ build_chr_polygon <- function(chr_row, y_center, h) {
   x_cen <- chr_row$cen_pos
   r <- min(3, chr_row$length * 0.05)
   cen_pinch <- h * 0.3
-  
+
   tibble(
     x = c(x_start + r, x_cen - 2, x_cen, x_cen + 2, x_end - r,
           x_end, x_end,
@@ -181,24 +147,28 @@ chr_polygons <- chr_data %>%
   map_dfr(~ build_chr_polygon(as.list(.x), ideogram_y, chr_height))
 
 # Hub lines data
-hub_lines <- plot_df %>%
-  filter(Gene %in% hub_proteins) %>%
-  group_by(Gene, cumulative_pos) %>%
-  summarize(y_min = min(as.numeric(Trait)), y_max = max(as.numeric(Trait)), .groups = "drop")
-
-# -----------------------------------------------------------------------------
+# Single guide per hub, at the locus with the smallest SMR P.
+hub_lines <- key_loci
+# Keep true symbol positions. Separate the print labels only, preserving order.
+spread_labels <- function(x,delta) {
+  a <- seq_along(x)*delta
+  stats::isoreg(seq_along(x),x-a)$yf+a
+}
+chr_data <- chr_data %>% mutate(label_x=spread_labels(mid,69))
+key_loci <- key_loci %>% arrange(cumulative_pos) %>% mutate(label_x=spread_labels(cumulative_pos,93),label_x=pmax(label_x,35+93*(row_number()-1)))
+stopifnot(nrow(plot_df)==91,nrow(key_loci)==13, n_distinct(plot_df$Trait)==9)
 # 8. Create Plot
 # -----------------------------------------------------------------------------
 
 p <- ggplot() +
-  
+
   # Alternating chromosome background bands (aligned with chromosome, not below)
   geom_rect(
     data = chr_data %>% filter(as.numeric(Chr) %% 2 == 1),
     aes(xmin = xmin, xmax = xmax, ymin = ideogram_y + chr_height/2, ymax = n_traits + 0.6),
     fill = "grey80", color = NA
   ) +
-  
+
   # Chromosome ideogram polygons (original colors)
   geom_polygon(
     data = chr_polygons,
@@ -206,72 +176,45 @@ p <- ggplot() +
     fill = ifelse(rep(as.numeric(chr_data$Chr) %% 2 == 0, each = 14), "#5DADE2", "#3498DB"),
     color = "white", linewidth = 0.3
   ) +
-  
+
   # Dotted vertical lines for cross-trait proteins
   geom_segment(
     data = hub_lines,
-    aes(x = cumulative_pos, xend = cumulative_pos, 
+    aes(x = cumulative_pos, xend = cumulative_pos,
         y = n_traits + 0.5, yend = ideogram_y - chr_height/2 - 0.1),
     color = "grey50", linewidth = 0.8, linetype = "dotted"
   ) +
-  
+
   # Data points
   geom_point(
     data = plot_df,
     aes(x = cumulative_pos, y = as.numeric(Trait), size = neglogP, color = Domain),
     alpha = 0.8
   ) +
-  
+
   # Chromosome labels. Repelled along x: at 2x font the short chromosomes
   # (19-22, down to 47 Mb) are narrower than their own number, so fixed
   # placement collides. No leader lines - they only shift a little.
-  geom_text_repel(
-    data = chr_data,
-    aes(x = mid, y = ideogram_y - 0.8, label = Chr),
-    size = 12, fontface = "bold", color = "grey30",
-    direction = "x",
-    box.padding = 0.15,
-    point.padding = 0,
-    min.segment.length = Inf,
-    max.overlaps = Inf,
-    seed = 42
-  ) +
-
-  
-  # Key loci labels, repelled along x so they cannot collide at large font sizes.
-  # Replaces three geom_text calls whose hand-tuned nudges for INHBB / IL1RN only
-  # worked at the original small font. seed is set so placement is reproducible:
-  # ggrepel is stochastic and would otherwise shift the labels on every run.
-  geom_text_repel(
-    data = key_loci,
-    aes(x = cumulative_pos, y = ideogram_y - 1.8, label = Gene),
-    size = 11.2, angle = 45, fontface = "bold.italic", color = "black",
-    direction = "x",
-    hjust = 1,
-    box.padding = 0.5,
-    point.padding = 0,
-    min.segment.length = 0,
-    segment.color = "grey50",
-    segment.size = 0.4,
-    segment.linetype = "dotted",
-    max.overlaps = Inf,
-    seed = 42
-  ) +
-  
-  # Tick marks (dotted, extending to above protein labels)
   geom_segment(
-    data = key_loci,
-    aes(x = cumulative_pos, xend = cumulative_pos, 
-        y = ideogram_y - chr_height/2, yend = ideogram_y - 1.6),
-    color = "grey50", linewidth = 0.8, linetype = "dotted"
-  ) +
-  
-  # Scales
+    data = key_loci, aes(x = cumulative_pos, xend = cumulative_pos,
+    y = ideogram_y - chr_height/2, yend = ideogram_y - .47),
+    color = "grey50", linewidth = 0.6, linetype = "dotted") +
+  geom_text(
+    data=chr_data, aes(x=label_x, y=ideogram_y - .8, label=Chr),
+    size=8.65, fontface="bold", color="grey30") +
+  geom_segment(
+    data = key_loci, aes(x = cumulative_pos, xend = label_x,
+    y = ideogram_y - 1.09, yend = ideogram_y - 1.57),
+    color = "grey50", linewidth = 0.75, linetype = "dotted") +
+  geom_text(
+    data=key_loci, aes(x=label_x,y=ideogram_y-1.77,label=Gene),
+    size=10.7, angle=45, hjust=1, fontface="bold.italic", color="black") +
+
   scale_color_manual(values = domain_colors, name = "Domain") +
   scale_size_continuous(
     range = c(1.5, 8),
     breaks = c(10, 50, 100),
-    labels = c("10", "50", "100+"),
+    labels = c("10", "50", "100"),
     name = expression(-log[10](italic(P)))
   ) +
   scale_x_continuous(limits = c(-5, total_genome + 5), expand = c(0, 0)) +
@@ -281,10 +224,10 @@ p <- ggplot() +
     limits = c(ideogram_y - 3, n_traits + 1),
     expand = c(0, 0)
   ) +
-  
+
   # Labels
   labs(x = "Chromosome", y = "Phenotype") +
-  
+
   # Theme
   theme_minimal(base_size = 44) +
   theme(
@@ -306,22 +249,13 @@ p <- ggplot() +
          size = guide_legend(override.aes = list(color = "grey50")))
 
 # -----------------------------------------------------------------------------
-# 9. Save Output
-# -----------------------------------------------------------------------------
+if (Sys.info()[["sysname"]]=="Darwin") {
+  quartz(type="pdf", file="figure7/figure7_phenogram_style.pdf", width=28, height=14, bg="white")
+} else {cairo_pdf("figure7/figure7_phenogram_style.pdf",width=28,height=14)}
+print(p)
+dev.off()
 
-out_dir <- "figure7"
-dir.create(out_dir, showWarnings = FALSE)
-
-# widened from 14 x 8: at the enlarged fonts the 45-degree gene labels collided
-# (SDHB/ANGPTL3, GALNT2/SDC1, LCAT/CD300LG) and chr 19-22 ran together
-ggsave(file.path(out_dir, "figure7_phenogram_style.png"), p, width = 28, height = 14, dpi = 300)
-ggsave(file.path(out_dir, "figure7_phenogram_style.pdf"), p, width = 28, height = 14)
-
-cat("\nPlot saved to:\n")
-cat(" ", file.path(out_dir, "figure7_phenogram_style.png"), "\n")
-cat(" ", file.path(out_dir, "figure7_phenogram_style.pdf"), "\n")
-
-cat("\n=== Summary ===\n")
-cat("Total Tier 3 associations:", nrow(tier1_df), "\n")
-cat("Traits:", n_traits, "\n")
-cat("Cross-trait hubs:", length(hub_proteins), "\n")
+# Render from the same vector master for exact label alignment (Poppler).
+if (nzchar(Sys.which("pdftoppm"))) {
+  stopifnot(system2("pdftoppm",c("-singlefile","-png","-r","275","figure7/figure7_phenogram_style.pdf","figure7/figure7_phenogram_style"))==0)
+}

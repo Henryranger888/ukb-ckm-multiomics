@@ -1,13 +1,15 @@
 # Figure 6B. Protein–trait SMR associations by HEIDI result.
 # Usage: Rscript figure_6.R /path/to/data/ukb_analysis
-# Run build_tier_list.py first with the primary cis-pQTL HEIDI threshold (0.01).
+# Use the assembled table or the standalone tier builder with HEIDI P > 0.01.
 
 library(dplyr)
 library(ggplot2)
 
 args <- commandArgs(trailingOnly = TRUE)
 root <- if (length(args)) args[[1]] else "."
-leads <- read.csv(file.path(root, "comprehensive_summary", "lead_evidence.csv"))
+input <- file.path(root, "lead_evidence.csv")
+if (!file.exists(input)) input <- file.path(root, "comprehensive_summary", "lead_evidence.csv")
+leads <- read.csv(input)
 
 trait_domain <- c(
   eGFR = "Kidney",

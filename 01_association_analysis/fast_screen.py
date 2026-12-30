@@ -91,6 +91,8 @@ def fit(frame, features, covariates, outcome, kind, standardized=False, normal_c
         names = features[start:start + block]
         x = np.stack([frame[k].to_numpy(float) for k in names])
         good = np.isfinite(x).all(axis=1)
+        if np.any(np.isfinite(x).sum(axis=1) < 100):
+            raise ValueError("Each marker needs at least 100 complete observations")
         if cox and not good.all():
             raise ValueError("Impute Cox markers before running the screen")
         groups = [np.where(good)[0]] if good.any() else []

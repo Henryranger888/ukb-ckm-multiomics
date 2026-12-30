@@ -87,7 +87,8 @@ also shows rank intervals. Additional standalone scripts follow.
 | `figure7/` | PhenoGram trait–chromosome plot, Figure 7 | `figure_7.R` |
 
 The individual R scripts for Figures 5A and 5B share [`hub_scores.R`](03_figures/figure5/hub_scores.R).
-Both read `comprehensive_summary/tier3_heidi_pass.csv` under the data root,
+Both read `tier1.csv` in the assembled tables directory or the standalone
+`comprehensive_summary/tier3_heidi_pass.csv` under the data root,
 with one representative lead per protein–trait pair. The input flag `tier3`
 denotes manuscript Tier 1. Both panels include proteins linked to at least two traits.
 
@@ -98,12 +99,12 @@ and take ln(1 + sum). SS adds these terms with weight 0.25 for lipids
 and 1 otherwise. EE counts links up to two in the metabolic domain and
 one in each other domain.
 
-Run `5b/figure_5.R` before `5b/weight_perturbation.py`. The latter varies
+For the standalone workflow, run `5b/figure_5.R` before `5b/weight_perturbation.py`. The latter varies
 the four component weights independently over 5,000 uniform draws on [0, 1],
 keeping the lipid weight, log transform and edge caps fixed. All three scripts
 accept the data root as their first argument.
 
-Figure 6B reads `comprehensive_summary/lead_evidence.csv` from the tier builder.
+Figure 6B reads `lead_evidence.csv` in the assembled tables or in `comprehensive_summary` from the standalone tier builder.
 Run `Rscript 03_figures/figure6/figure_6.R /path/to/data/ukb_analysis` to
 write the heatmap to `forest_plots/`.
 
@@ -116,6 +117,8 @@ write the heatmap to `forest_plots/`.
 - A C++17 compiler for the fast Cox solver
 - **R ≥ 4.3** — tidyverse, data.table, coloc, cowplot, patchwork, ggrepel, ggnewscale and moloc for S41
 - PLINK reference files and the [SMR](https://yanglab.westlake.edu.cn/software/smr/) executable for genetic follow-up
+
+Install Poppler (`pdftoppm`) to render the Figure 7 PDF as a PNG.
 
 ### Setup
 
@@ -147,7 +150,11 @@ python 01_association_analysis/sensitivity.py "$OUT/screens" "$OUT/comparisons"
 python 02_genetics_coloc_smr/assemble.py "$OUT/screens" "$INPUTS" "$OUT/tables"
 python 03_figures/panel_figures.py "$OUT/screens" "$OUT/tables" "$OUT/figures"
 Rscript 03_figures/figure2/clinical_panels.R "$OUT/screens" "$OUT/tables" "$OUT/panels"
+Rscript 03_figures/figure5/5a/figure_5.R "$OUT/tables"
+Rscript 03_figures/figure5/5b/figure_5.R "$OUT/tables"
 Rscript 03_figures/figure5/5c/figure_5.R "$OUT/tables" "$SMR"
+Rscript 03_figures/figure6/figure_6.R "$OUT/tables"
+Rscript 03_figures/figure7/figure_7.R "$OUT/tables"
 cp "$INPUTS"/kegg_*.tsv "$OUT/tables/enrichment_inputs/"
 python 03_figures/enrichment/reproduce.py "$OUT/tables/enrichment_inputs" "$OUT/enrichment"
 ```
