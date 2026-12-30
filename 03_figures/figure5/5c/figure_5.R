@@ -2,40 +2,40 @@
 
 library(ggplot2)
 library(dplyr)
-library(cowplot)  # For combining legends
+
+
 
 args <- commandArgs(trailingOnly = TRUE)
-if (length(args)) setwd(args[[1]])
-
-# ====================
-# DATA
-# ====================
-# CTSB–eGFR passes HEIDI but neither longitudinal kidney phenotype
-# meets the clinical screening threshold. Its evidence tier is 3.
-ctsb_data <- data.frame(
-  protein = "CTSB",
-  trait = c("eGFR", "T2DM", "LDL", "BMI"),
-  domain = c("Kidney", "Metabolic", "Metabolic", "Metabolic"),
-  beta = c(-0.0138515, -0.184631, -0.0320126, -0.0104929),
-  se = c(0.00198174, 0.0298656, 0.0065651, 0.00338824),
-  smr_p = c(2.757734e-12, 6.326773e-10, 1.08158e-06, 0.001955851),
-  heidi_p = c(0.01851639, 0.3607462, 0.795551, 0.0002115646),
-  tier = c("Tier 3", "Tier 1", "Tier 1", "Tier 2"),
-  stringsAsFactors = FALSE
-)
-
-inhbc_data <- data.frame(
-  protein = "INHBC",
-  trait = c("eGFR", "LDL", "TG", "HDL"),
-  domain = c("Kidney", "Metabolic", "Metabolic", "Metabolic"),
-  beta = c(-0.0230301, 0.0205957, 0.0366013, -0.0320342),
-  se = c(0.00176738, 0.0024576, 0.00245918, 0.00467622),
-  smr_p = c(8.187754e-39, 5.2739330e-17, 4.2147989e-50, 7.362015e-12),
-  heidi_p = c(0.04847998, 0.01387834, 0.001459951, 1.157352e-08),
-  tier = c("Tier 1", "Tier 1", "Tier 2", "Tier 2"),
-  stringsAsFactors = FALSE
-)
-
+if (length(args) != 2) stop("Supply the assembled tables and the directory of <trait>_pGWAS.tsv files.")
+dest <- file.path(args[1], "figure5")
+dir.create(dest, showWarnings = FALSE, recursive = TRUE)
+pairs <- read.csv(file.path(args[1], "tiers.csv"), stringsAsFactors = FALSE)
+selected <- subset(pairs, omic_type == "proteomics" &
+    ((feature == "CTSB" & trait %in% c("eGFR", "T2DM", "LDL", "BMI")) |
+     (feature == "INHBC" & trait %in% c("eGFR", "TG", "LDL", "HDL"))))
+stopifnot(nrow(selected) == 8, !anyDuplicated(selected[c("feature", "trait")]))
+# Read the effect and its SE at the same lead as the tier assignment.
+data <- bind_rows(lapply(unique(selected$trait), function(tr) {
+    raw <- read.delim(file.path(args[2], paste0(tr, "_pGWAS.tsv")),
+                      na.strings = c("-", "NA", ""), stringsAsFactors = FALSE)
+    loci <- filter(selected, trait == tr)
+    z <- inner_join(loci, raw, by = c(feature = "Gene", lead_snp = "Coloc_Lead_SNP",
+                                      chrom = "Chr", pos = "Pos"))
+    z <- mutate(z, across(c(SMR_b_SMR, SMR_se_SMR, SMR_p_SMR, SMR_p_HEIDI), as.numeric))
+    stopifnot(nrow(z) == nrow(loci), all(z$SMR_se_SMR > 0),
+              all(is.finite(z$SMR_b_SMR)), all(z$SMR_p_SMR > 0),
+              all(abs(z$smr_p / z$SMR_p_SMR - 1) < 1e-8),
+              all(abs(z$heidi_p - z$SMR_p_HEIDI) < 1e-10))
+    transmute(z, protein = feature, trait, domain = ifelse(trait == "eGFR", "Kidney", "Metabolic"),
+              lead_snp, instrument = SMR_topSNP, beta = SMR_b_SMR, se = SMR_se_SMR,
+              smr_p, heidi_p, tier)
+}))
+stopifnot(!anyDuplicated(data[c("protein", "trait")]))
+ctsb_data <- data[data$protein=="CTSB",]
+inhbc_data <- data[data$protein=="INHBC",]
+ctsb_data <- ctsb_data[match(c("eGFR","T2DM","LDL","BMI"),ctsb_data$trait),]
+inhbc_data <- inhbc_data[match(c("eGFR","TG","LDL","HDL"),inhbc_data$trait),]
+stopifnot(nrow(ctsb_data)==4,nrow(inhbc_data)==4,!anyNA(ctsb_data),!anyNA(inhbc_data))
 # Domain colors
 domain_colors <- c(
   "Kidney" = "#37AB78",
@@ -44,7 +44,7 @@ domain_colors <- c(
 )
 
 # ====================
-# HELPER FUNCTION - Improved version
+# Forest plot
 # ====================
 create_forest_plot <- function(data, protein_name, xlim = NULL) {
 
@@ -60,9 +60,9 @@ create_forest_plot <- function(data, protein_name, xlim = NULL) {
       domain = factor(domain, levels = c("Kidney", "Cardiovascular", "Metabolic"))
     )
 
-  # IMPROVED ORDERING: Group by domain, then sort by significance within domain
+  # Preserve the order of outcomes in the original panels.
   data <- data %>%
-    arrange(domain, desc(neg_log_p)) %>%
+
     mutate(
       # Create ordered factor for y-axis - reversed for top-to-bottom display
       trait_ordered = factor(trait, levels = rev(trait))
@@ -72,8 +72,8 @@ create_forest_plot <- function(data, protein_name, xlim = NULL) {
   y_axis_colors <- domain_colors[as.character(rev(data$domain))]
 
   # Calculate point sizes with better scaling (2 to 4 range - smaller)
-  size_min <- 2
-  size_max <- 4
+  size_min <- 1.5
+  size_max <- 2.85
   p_range <- range(data$neg_log_p)
   data <- data %>%
     mutate(
@@ -97,7 +97,7 @@ create_forest_plot <- function(data, protein_name, xlim = NULL) {
   }
 
   # Create size legend data (for manual legend)
-  p_breaks <- pretty(data$neg_log_p, n = 3)
+  p_breaks <- if(protein_name=="CTSB") c(6,10) else c(20,30,40,60)
   p_breaks <- p_breaks[p_breaks >= min(data$neg_log_p) & p_breaks <= max(data$neg_log_p)]
   if (length(p_breaks) < 2) p_breaks <- c(floor(min(data$neg_log_p)), ceiling(max(data$neg_log_p)))
   size_breaks <- size_min + (p_breaks - p_range[1]) / (p_range[2] - p_range[1]) * (size_max - size_min)
@@ -131,7 +131,7 @@ create_forest_plot <- function(data, protein_name, xlim = NULL) {
       labels = round(p_breaks, 0),
       guide = guide_legend(order = 3, override.aes = list(shape = 21, fill = "grey50"))
     ) +
-    scale_x_continuous(breaks = scales::pretty_breaks(n = 5),
+    scale_x_continuous(breaks = if(protein_name=="CTSB") seq(-.2,.1,.1) else seq(-.06,.06,.02),
                        limits = c(x_min, x_max)) +
     # Guides - arrange legend layout (HEIDI legend uses a solid color)
     guides(
@@ -176,34 +176,19 @@ create_forest_plot <- function(data, protein_name, xlim = NULL) {
 # ====================
 # CREATE PLOTS
 # ====================
-p_ctsb <- create_forest_plot(ctsb_data, "CTSB", xlim = c(-0.25, 0.1))
-p_inhbc <- create_forest_plot(inhbc_data, "INHBC")
+p_ctsb <- create_forest_plot(ctsb_data, "CTSB", xlim = c(-0.25, 0.10))
+p_inhbc <- create_forest_plot(inhbc_data, "INHBC", xlim = c(-0.06,0.06))
 
 # ====================
-# SAVE - Improved dimensions for publication
-# ====================
-dir.create("figure5", showWarnings = FALSE)
 
-# Dimensions: wider for legend, appropriate height for 4 traits
-plot_width <- 6.5
-plot_height <- 3.5
+for (key in c("Fig5C_CTSB","Fig5D_INHBC")){
+ f <- file.path(dest, paste0(key, ".pdf"))
+ if(capabilities("aqua"))quartz(type="pdf",file=f,width=4.8,height=2.62,bg="white") else cairo_pdf(file=f,width=4.8,height=2.62,bg="white")
+ plot <- if (key == "Fig5C_CTSB") p_ctsb else p_inhbc
+ print(plot)
+ dev.off()
+ ggsave(file.path(dest, paste0(key, ".png")), plot = plot, width = 4.8, height = 2.62,
+        dpi = 600, bg = "white")
+}
 
-# Save CTSB
-ggsave("figure5/figure5C_CTSB.pdf", plot = p_ctsb,
-       width = plot_width, height = plot_height)
-ggsave("figure5/figure5C_CTSB.png", plot = p_ctsb,
-       width = plot_width, height = plot_height, dpi = 600)
-
-# Save INHBC
-ggsave("figure5/figure5C_INHBC.pdf", plot = p_inhbc,
-       width = plot_width, height = plot_height)
-ggsave("figure5/figure5C_INHBC.png", plot = p_inhbc,
-       width = plot_width, height = plot_height, dpi = 600)
-
-# Save combined data
-write.csv(bind_rows(ctsb_data, inhbc_data), "figure5/figure5C_data.csv", row.names = FALSE)
-
-cat("Saved:\n")
-cat("  - figure5/figure5C_CTSB.pdf/png\n")
-cat("  - figure5/figure5C_INHBC.pdf/png\n")
-cat("  - figure5/figure5C_data.csv\n")
+write.csv(bind_rows(ctsb_data, inhbc_data), file.path(dest, "figure5C_data.csv"), row.names = FALSE)

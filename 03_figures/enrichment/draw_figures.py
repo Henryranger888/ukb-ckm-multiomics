@@ -59,7 +59,7 @@ def dots(ax, z, rows, xmax, ticks, scale, wrap, font):
     ax.set_yticks(y, term_labels(z.Description, wrap))
     ax.tick_params(axis="both", length=0, pad=7, labelsize=font)
     ax.set_axisbelow(True)
-    ax.grid(axis="x", color="#DFE3E6", linewidth=.75)
+    ax.grid(False)
     ax.axvline(Q05, color="#6C7379", linewidth=1.2, ls=(0, (3, 3)), zorder=1)
     for side, spine in ax.spines.items():
         spine.set_color("#CDD1D3")
@@ -86,10 +86,11 @@ def fig6_data(df):
 
 
 def draw_s5(z, counts):
+    COLORS.update(BP="#1F77B4", MF="#FF7F0E", KEGG="#2CA02C")
     fig = plt.figure(figsize=(18, 8.1))
-    fig.text(.5, .935, "Functional enrichment of proteins associated with incident kidney events",
+    fig.text(.5, .935, "Functional Enrichment of Proteins Associated with Incident Kidney Events",
              ha="center", va="center", fontsize=23, fontweight="bold")
-    groups = {"All": "All associated proteins", "Higher": "Higher risk", "Lower": "Lower risk"}
+    groups = {"All": "All significant", "Higher": "Higher risk", "Lower": "Lower risk"}
     # Use a common scale for all three groups.
     peak = max(2, -np.log10(z["p.adjust"].min()))
     step = max(1, ceil(peak / 5))
@@ -97,18 +98,11 @@ def draw_s5(z, counts):
     scale = 4.8
     for i, (group, title) in enumerate(groups.items()):
         left = .011 + i * .330
-        fig.text(left + .159, .833, f"{title} (n = {counts[group]:,})",
+        fig.text(left + .159, .833, title,
                  ha="center", va="center", fontsize=18, fontweight="bold")
         ax = fig.add_axes([left + .164, .231, .145, .547])
         subset = z[z.Group == group]
         dots(ax, subset, 5, xmax, np.arange(0, xmax + .1, step), scale, 24, 14.2)
-        # Give exact adjusted P values near the cutoff, where the lollipop
-        # ends can overlap the reference line on a shared horizontal scale.
-        for y, q in zip(ax.get_yticks(), subset["p.adjust"]):
-            if .005 <= q < .05 and xmax >= 5:
-                ax.annotate(f"q = {q:.4f}", (-np.log10(q), y), xytext=(10, 0),
-                            textcoords="offset points", va="center", fontsize=12.3,
-                            color="#3E464C", bbox=dict(fc="white", ec="none", pad=.8))
     fig.text(.5, .145, r"$-\log_{10}$(BH-adjusted $P$)", fontsize=16, ha="center", va="center")
     plot_legend(fig, .061, scale, [5, 25, 100, 175], 14)
     return fig
@@ -159,26 +153,22 @@ def heatmap(fig, tables):
 
 def draw_six(z, counts, tables):
     fig = plt.figure(figsize=(16.75, 11.58))
-    fig.text(.011, .956, "A", ha="left", va="center", fontsize=36)
-    fig.text(.011, .496, "B", ha="left", va="center", fontsize=36)
-    message = ("No term met q < 0.05 against the measured protein panel"
-               if z["p.adjust"].min() >= .05 else "Enrichment against the measured protein panel")
-    fig.text(.5, .962, message, ha="center", va="center", fontsize=18.6, fontweight="bold")
-    plot_legend(fig, .915, 34, [1, 3, 6], 13)
+    COLORS.update(BP="#2567AB", MF="#E69F00", KEGG="#D55E00")
+    plot_legend(fig, .903, 34, [1, 3, 6], 13)
     groups = {"Kidney": "Kidney", "Cardiovascular": "Cardiovascular",
-              "Metabolism": "Metabolic", "Cross_trait": "Multi-trait"}
+              "Metabolism": "Metabolism", "Cross_trait": "Cross-trait"}
     peak = max(1.4, -np.log10(z["p.adjust"].min()) * 1.15)
     step = .5 if peak <= 2.5 else ceil(peak / 4)
     xmax = max(1.5, step * ceil(peak / step))
     for i, (group, title) in enumerate(groups.items()):
         left = .008 + i * .246
-        fig.text(left + .12, .852, f"{title} (n = {counts[group]})",
+        fig.text(left + .12, .852, title,
                  ha="center", va="center", fontsize=16.3, fontweight="bold")
         ax = fig.add_axes([left + .14, .597, .09, .218])
         dots(ax, z[z.Group == group], 3, xmax, np.arange(0, xmax + .1, step), 34, 22, 12.3)
     fig.text(.5, .53, r"$-\log_{10}$(BH-adjusted $P$)", fontsize=15.1, ha="center", va="center")
-    heatmap(fig, tables)
     return fig
+
 
 
 def main():
@@ -195,8 +185,13 @@ def main():
     s5 = s5_data(df)
     six = fig6_data(df)
     pd.concat([s5, six]).to_csv(tables / "displayed_terms.csv", index=False)
-    for name, fig in [("Supplementary_Figure_5", draw_s5(s5, counts)),
-                      ("Figure_6", draw_six(six, counts, tables))]:
+    from matplotlib.transforms import Bbox
+    full = draw_six(six, counts, tables)
+    heatmap(full, tables)
+    for ext in ("png", "pdf"):
+        full.savefig(figures / f"Figure_6A.{ext}", bbox_inches=Bbox.from_extents(0, 5.90, 16.75, 10.95),
+                     dpi=args.dpi)
+    for name, fig in [("Supplementary_Figure_5", draw_s5(s5, counts)), ("Figure_6", full)]:
         fig.savefig(figures / f"{name}.pdf", metadata={"CreationDate": None})
         fig.savefig(figures / f"{name}.png", dpi=args.dpi)
         plt.close(fig)

@@ -91,3 +91,5 @@ or the first ten PCs. Results include model-scale coefficients and 95% CIs
 (log HR for events). Replication requires matching directions and a two-sided
 ARIC P < 0.05. Spearman correlation uses the full sample's standardized linear
 coefficients and log hazard ratios.
+
+See [Section 3.7 comparisons](COMPARISONS.md) for the two kidney definitions, the exploratory NCAN interaction and off-treatment LDL-C estimates.

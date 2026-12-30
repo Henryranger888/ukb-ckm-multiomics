@@ -43,6 +43,21 @@ The exploratory trans-pQTL analysis ran on the server using the same
 locus-based workflow with trans-pQTL inputs. It used P_HEIDI > 0.05 and
 was evaluated separately from the primary cis analysis.
 
+## Build the complete genetic lead table
+
+Run from the repository root with Python 3.10 or later. Use the original aggregate exports for both layers. The destination directory must exist and `leads.csv` must be new.
+
+```bash
+python 02_genetics_coloc_smr/build_leads.py \
+  --coloc /path/to/coloc --smr /path/to/smr --out /path/to/inputs/leads.csv
+```
+
+The coloc directory contains `pgwas_coloc_all_9traits.tsv` and `mgwas_coloc_all_9traits.tsv`. The SMR directory contains `TRAIT_pGWAS.tsv` and `TRAIT_mGWAS.tsv` for BMI, HDL, LDL, TG, SBP, DBP, eGFR, CAD and T2DM. These are the aggregate TSV exports, distinct from individual exposure files.
+
+The builder retains successful colocalizations with PP.H4 > 0.8 outside chr6:25,500,000–34,000,000 (GRCh37, inclusive). It matches SMR by panel, trait, biomarker, chromosome and lead position and checks the lead identifier and PP.H4. Duplicate SMR records contribute at most one successful result. Conflicting successful results cause an error. Missing tests stay blank. P values below 10⁻³⁰⁰ use the reporting floor of 10⁻³⁰⁰.
+
+For S21–S38, the 46,347 SMR records include 779 MHC records and 4,844 extra non-MHC copies. The coloc exports supply 1,937 further eligible leads with no SMR record. The resulting 42,661 rows comprise 258 protein and 42,403 metabolite leads. Pass this table to `assemble.py` as `inputs/leads.csv`. Tier assignment and multiple testing are unchanged.
+
 ## Evidence tiers
 
 Combine the screening results into `associations.csv` with columns
@@ -51,7 +66,7 @@ accepted for `q`. Use `BMI`, `CAD`, `DBP`, `HDL`, `LDL`, `SBP`, `T2DM`,
 `TG`, `eGFR_Slope` and `Kidney`. Either longitudinal kidney outcome can
 support the genetic trait `eGFR`. Baseline eGFR and UACR are excluded.
 
-Supply the results directory for each SMR run or a complete CSV per layer
+For a standalone tier calculation use a complete CSV per layer or an SMR directory that includes every eligible colocalization lead, including untested leads. For S21–S38 use the combined table above with `assemble.py`. A complete CSV must be supplied
 with columns `feature,trait,chrom,pos,lead_snp,pp_h4,smr_p,heidi_p`.
 Include eligible colocalization leads without SMR results and leave missing
 test values blank. Include every trait's full set of tests before adjustment.

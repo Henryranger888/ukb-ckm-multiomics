@@ -63,13 +63,17 @@ server-based trans-pQTL analysis and the evidence criteria.
 
 ### 3 · Figures (R / Python)
 
-Use [panel_figures.py](03_figures/panel_figures.py) for Figures 1–3,
+[panel_figures.py](03_figures/panel_figures.py) supplies diagnostic summaries of Figures 1–3,
 5A–B, 7 and Supplementary Figure 6 from the assembled clinical and genetic tables. Figure 7 uses
 the representative colocalization lead for each link. The [enrichment
 workflow](03_figures/enrichment) produces Figure 6 and Supplementary
 Figures 1 and 5, including all tested terms and their backgrounds.
 
-Additional panel scripts for the individual figure layouts are listed below.
+Figures 1–3, 5 and 6 were assembled in BioRender. Use `figure2/clinical_panels.R` for
+the paired panels in Figures 2–3, `figure5/5c/figure_5.R` for the forest plots and
+`enrichment/reproduce.py` for the Figure 6A panel. Supplementary Figure 6 shows
+the top-five frequencies in `figure5/hub_stability.csv`. The diagnostic summary
+also shows rank intervals. Additional standalone scripts follow.
 
 | Folder | Figure | Script(s) |
 |--------|--------|-----------|
@@ -142,7 +146,8 @@ python 01_association_analysis/run_panel.py "$PREPARED" "$OUT/screens"
 python 01_association_analysis/sensitivity.py "$OUT/screens" "$OUT/comparisons"
 python 02_genetics_coloc_smr/assemble.py "$OUT/screens" "$INPUTS" "$OUT/tables"
 python 03_figures/panel_figures.py "$OUT/screens" "$OUT/tables" "$OUT/figures"
-Rscript 03_figures/figure5/5c/figure_5.R "$OUT/tables"
+Rscript 03_figures/figure2/clinical_panels.R "$OUT/screens" "$OUT/tables" "$OUT/panels"
+Rscript 03_figures/figure5/5c/figure_5.R "$OUT/tables" "$SMR"
 cp "$INPUTS"/kegg_*.tsv "$OUT/tables/enrichment_inputs/"
 python 03_figures/enrichment/reproduce.py "$OUT/tables/enrichment_inputs" "$OUT/enrichment"
 ```
@@ -153,7 +158,9 @@ python 03_figures/enrichment/reproduce.py "$OUT/tables/enrichment_inputs" "$OUT/
   in the tiers, hub scores, external comparisons and enrichment inputs.
   See the [source checks](01_association_analysis/diabetes) for linkage and timing checks.
 - `INPUTS/leads.csv` contains the combined lead rows from the [genetics
-  workflow](02_genetics_coloc_smr) with columns `omic_type,trait,feature,
+  workflow](02_genetics_coloc_smr). Build it from the complete coloc and SMR exports
+  with `build_leads.py`. Use the same `SMR` directory of trait-specific TSVs for
+  the Figure 5C and 5D estimates and standard errors. The lead table has columns `omic_type,trait,feature,
   chrom,pos,lead_snp,pp_h4,smr_p,heidi_p`. Include missing test results.
   `directions.csv` supplies `protein,trait,lead,smr_beta` for the representative
   leads. Optional `original.csv` contains `omic_type,trait,feature,q`
@@ -173,6 +180,23 @@ python 03_figures/enrichment/reproduce.py "$OUT/tables/enrichment_inputs" "$OUT/
   lipid weight, the 0.33 lipid-weight comparison, and clinical replication.
   The S43 field `requires_diabetes_link` flags T2DM comparisons and comparisons
   for hubs whose two qualifying traits include T2DM.
+
+### Sensitivity analyses
+
+See the [ARIC comparisons](01_association_analysis/aric/COMPARISONS.md) for
+kidney events, NCAN and LDL-C. To reproduce Supplementary Figure 3, supply the
+Olink T2DM risk set (participant key `eid`, `time` in years, `event`, covariates
+and S17 protein columns) and a second parquet table with the same `eid`,
+`time`, `event` and three binary indicators. These are `drug_any` for relevant
+medication exposure, `no_other` for no independent T2DM criterion and
+`dm_specific` for the diabetes-specific subset. D2 reclassifies the latter
+medication-only group at their existing censoring times. D3 excludes all
+medication-only participants. Both start from the same original risk set.
+
+```bash
+python 01_association_analysis/medication_sensitivity.py "$RISK" "$FLAGS" "$OUT/screens/S17.csv" "$OUT/S3"
+python 03_figures/figure3/medication_panels.py "$OUT/S3" "$OUT/panels"
+```
 
 Use [config/config.example.sh](config/config.example.sh) for the separate
 genetic workflows. Store any local configuration outside version control.
