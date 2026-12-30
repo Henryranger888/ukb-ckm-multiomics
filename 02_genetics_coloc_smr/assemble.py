@@ -165,7 +165,11 @@ def main(src, inputs, dest):
         x = read(src / (key + "_olink.csv"))
         pieces.append(x[["feature", "q"]].assign(trait=name, feature=x.feature.str.upper()))
     pd.concat(pieces).sort_values(["trait", "feature"]).to_csv(pathway/"clinical.csv", index=False)
-    leads[leads.omic_type.eq("proteomics")].to_csv(pathway/"protein_loci.csv", index=False)
+    proteins = leads[leads.omic_type.eq("proteomics")].copy()
+    # The figure input retains the table reporting bound for log-scale plots.
+    for col in ("smr_p", "heidi_p"):
+        proteins[col] = proteins[col].clip(lower=1e-300)
+    proteins.to_csv(pathway/"protein_loci.csv", index=False)
     print(top.groupby("omic_type").feature.agg(["size", "nunique"]))
     print("Hubs, cross-domain, direction matches", len(hubs), (hubs.DD > 1).sum(),
           int(directions.same_sign.sum()))

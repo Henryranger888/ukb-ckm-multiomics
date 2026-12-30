@@ -118,11 +118,6 @@ def match_smr(path, layer, leads, counts):
     return results
 
 
-def reported_p(value):
-    # Match the reported numerical floor for values shown as <1E-300.
-    return None if value is None else max(value, 1e-300)
-
-
 def build(coloc, smr):
     rows = []
     for layer, panel in (("p", "proteomics"), ("m", "metabolomics")):
@@ -132,7 +127,7 @@ def build(coloc, smr):
             results = match_smr(smr / f"{trait}_{layer}GWAS.tsv", layer, leads, counts)
             for key, (snp, pp) in sorted(leads.items()):
                 values = results.get(key, (None, None))
-                rows.append((panel, trait, *key, snp, pp, reported_p(values[0]), reported_p(values[1])))
+                rows.append((panel, trait, *key, snp, pp, values[0], values[1]))
         print(panel, " ".join(f"{k}={counts[k]}" for k in
               ("smr", "mhc", "duplicates", "absent", "retained", "tested")))
     return rows

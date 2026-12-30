@@ -54,7 +54,7 @@ python 02_genetics_coloc_smr/build_leads.py \
 
 The coloc directory contains `pgwas_coloc_all_9traits.tsv` and `mgwas_coloc_all_9traits.tsv`. The SMR directory contains `TRAIT_pGWAS.tsv` and `TRAIT_mGWAS.tsv` for BMI, HDL, LDL, TG, SBP, DBP, eGFR, CAD and T2DM. These are the aggregate TSV exports, distinct from individual exposure files.
 
-The builder retains successful colocalizations with PP.H4 > 0.8 outside chr6:25,500,000–34,000,000 (GRCh37, inclusive). It matches SMR by panel, trait, biomarker, chromosome and lead position and checks the lead identifier and PP.H4. Duplicate SMR records contribute at most one successful result. Conflicting successful results cause an error. Missing tests stay blank. P values below 10⁻³⁰⁰ use the reporting floor of 10⁻³⁰⁰.
+The builder retains successful colocalizations with PP.H4 > 0.8 outside chr6:25,500,000–34,000,000 (GRCh37, inclusive). It matches SMR by panel, trait, biomarker, chromosome and lead position and checks the lead identifier and PP.H4. Duplicate SMR records contribute at most one successful result. Conflicting successful results cause an error. Missing tests stay blank. Keep the exported P values, including numerical zeros, through Benjamini–Hochberg adjustment. The assembled tables then use 10⁻³⁰⁰ as the numeric bound for smaller P and q values, displayed as <1E-300 in S21–S38.
 
 For S21–S38, the 46,347 SMR records include 779 MHC records and 4,844 extra non-MHC copies. The coloc exports supply 1,937 further eligible leads with no SMR record. The resulting 42,661 rows comprise 258 protein and 42,403 metabolite leads. Pass this table to `assemble.py` as `inputs/leads.csv`. Tier assignment and multiple testing are unchanged.
 

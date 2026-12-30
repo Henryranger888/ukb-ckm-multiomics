@@ -90,6 +90,10 @@ def assign_tiers(leads, associations, protein_heidi=0.01):
     d.loc[tested, "smr_q"] = d[tested].groupby("trait").smr_p.transform(
         lambda p: multipletests(p, method="fdr_bh")[1]
     )
+    # Use unrounded SMR input for BH. The tables show values below 1E-300
+    # as a bound. Apply this convention only after adjustment, before log plots.
+    for col in ("smr_p", "smr_q", "heidi_p"):
+        d[col] = d[col].clip(lower=1e-300)
     # SMR and HEIDI must pass at the same lead.
     d["smr_pass"] = d.smr_p.where(~nmr, d.smr_q).lt(0.05)
     d["heidi_pass"] = d.heidi_p.gt(nmr.map({True: 0.05, False: protein_heidi}))
