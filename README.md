@@ -63,8 +63,8 @@ server-based trans-pQTL analysis and the evidence criteria.
 
 ### 3 · Figures (R / Python)
 
-Use [panel_figures.py](03_figures/panel_figures.py) for Figures 2, 3,
-5A–B and 7 from the assembled clinical and genetic tables. Figure 7 uses
+Use [panel_figures.py](03_figures/panel_figures.py) for Figures 1–3,
+5A–B, 7 and Supplementary Figure 6 from the assembled clinical and genetic tables. Figure 7 uses
 the representative colocalization lead for each link. The [enrichment
 workflow](03_figures/enrichment) produces Figure 6 and Supplementary
 Figures 1 and 5, including all tested terms and their backgrounds.

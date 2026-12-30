@@ -161,6 +161,81 @@ def genome(prot, dest, provisional):
     save(fig,dest,"Figure_7",provisional)
 
 
+
+def design(data, top, hubs, tables, dest, provisional):
+    fig = plt.figure(figsize=(10.6, 7.3))
+    ax = fig.add_axes([.045,.06,.91,.9])
+    ax.set_xlim(0,1)
+    ax.set_ylim(0,1)
+    ax.axis("off")
+    ax.text(.01,.97,"UK Biobank",weight="bold",size=19,va="center")
+    ax.text(.99,.97,"Starting population     501,936",ha="right",va="center",size=13)
+    ax.axhline(.918,color=INK,lw=1.1)
+    def label(x,y,text,**kw):
+        ax.text(x,y,text,va="center",**kw)
+    for i,(omic,name) in enumerate(zip(["proteomics","metabolomics"],["Olink proteins","NMR metabolites"])):
+        a = data[data.omic_type.eq(omic)]
+        g = top[top.omic_type.eq(omic)]
+        shade = [BLUE,COLORS["Kidney"]][i]
+        x = .03 + .51*i
+        ax.add_patch(plt.Rectangle((x-.02,.45),.47,.43,color=shade,alpha=.07,lw=0))
+        label(x,.825,f"{a.feature.str.upper().nunique():,}  {name}",size=14,weight="bold",color=shade)
+        label(x,.77,"Age, sex, 10 genetic PCs" + (", categorical smoking" if i==0 else ""),size=10)
+        label(x,.704,"Outcome",size=9,weight="bold")
+        label(x+.303,.704,"Participants",ha="right",size=9,weight="bold")
+        label(x+.434,.704,"Events",ha="right",size=9,weight="bold")
+        for j,k in enumerate(["eGFR_Slope","Kidney","CAD","T2DM"]):
+            y = .649-.05*j
+            c = a[a.trait.eq(k)].iloc[0]
+            label(x,y,NAMES.get(k,k),size=10.5)
+            label(x+.303,y,f"{c.n:,}",ha="right",size=10.5)
+            label(x+.434,y,"—" if pd.isna(c.events) else f"{int(c.events):,}",ha="right",size=10.5)
+        label(x,.22,f"{len(g):,} Tier 1 links  ·  {g.feature.nunique():,} markers",size=13,color=shade,weight="bold")
+    label(.5,.402,"Linear regression for continuous traits     •     Cox regression for incident outcomes",
+          ha="center",size=11,weight="bold")
+    total = len(pd.read_csv(tables/"lead_evidence.csv"))
+    label(.5,.339,f"{total:,} non-MHC colocalization records     →     SMR and HEIDI     →     Clinical q < 0.05",
+          ha="center",size=11)
+    for x in [.245,.755]:
+        ax.annotate("",(x,.255),(x,.31),arrowprops=dict(arrowstyle="-|>",color=INK,lw=1.2))
+    ax.axhline(.157,color=INK,lw=.85)
+    aric = pd.read_csv(tables/"S43.csv")
+    label(.01,.10,"ARIC external validation",weight="bold",size=13)
+    label(.01,.044,f"{aric.gene.nunique()} of {len(hubs)} multi-trait proteins mapped to ARIC assays",size=10.5)
+    label(.99,.078,f"{int(aric.replicates.sum())} of {len(aric)} clinical associations replicated",size=13,
+          weight="bold",color=BLUE,ha="right")
+    save(fig,dest,"Figure_1",provisional)
+
+
+def stability(hubs, tables, dest, provisional):
+    rank = pd.read_csv(tables/"figure5/hub_stability.csv").set_index("protein").loc[hubs.protein]
+    fig,(a,b) = plt.subplots(1,2,figsize=(10,6),gridspec_kw={"width_ratios":[1.65,1]})
+    fig.subplots_adjust(left=.14,right=.95,top=.84,bottom=.20,wspace=.17)
+    fig.text(.07,.935,"Hub rankings across 5,000 weight combinations",size=16,weight="bold")
+    fig.text(.07,.887,"Component weights varied independently. The lipid weight remained at 0.25.",size=10)
+    y = np.arange(len(rank))
+    c = np.where(hubs.DD.gt(1),BLUE,"#617185")
+    a.hlines(y,rank.min_rank,rank.max_rank,color=c,lw=2,zorder=2)
+    a.scatter(rank.median_rank,y,c=c,s=45,edgecolors="white",lw=.5,zorder=3)
+    a.set_yticks(y,rank.index)
+    a.set_xticks(range(1,len(y)+1))
+    a.set_xlim(.5,len(y)+.5)
+    a.set_xlabel("Median rank and range")
+    b.barh(y,rank.top5_pct,color=c,height=.67)
+    b.set_xlim(0,118)
+    b.set_xticks([0,25,50,75,100])
+    b.set_yticks([])
+    b.set_xlabel("Draws in the top five (%)")
+    for i,v in enumerate(rank.top5_pct):
+        b.text(v+2,i,f"{v:g}%",va="center")
+    for ax in (a,b):
+        ax.set_ylim(len(y)-.4,-.6)
+        ax.grid(axis="x",color="#D8E0E6",lw=.6)
+        ax.set_axisbelow(True)
+    fig.text(.14,.079,"Blue indicates links across CKM domains. Gray indicates links within one domain.",size=9)
+    save(fig,dest,"Supplementary_Figure_6",provisional)
+
+
 if __name__ == "__main__":
     parser = ArgumentParser(description=__doc__)
     for arg in ("screens", "tables", "dest"):
@@ -173,7 +248,9 @@ if __name__ == "__main__":
             f = pd.read_csv(args.screens/f"{trait}_{panel}.csv")
             frames.append(f.assign(trait=trait,omic_type=label,tier1=False))
     data = pd.concat(frames, ignore_index=True)
-    provisional = (args.tables/"diabetes_status.txt").read_text().strip() != "verified"
+    if (args.tables/"diabetes_status.txt").read_text().strip() != "provisional":
+        parser.error("This layout requires the provisional full panel, including T2DM")
+    provisional = True
     volcano(data,["egfr","uacr","SBP","DBP","LDL","HDL","TG","BMI"],4,args.dest,"Figure_2",False)
     volcano(data,["eGFR_Slope","Kidney","CAD","T2DM"],4,args.dest,"Figure_3",provisional)
     top = pd.read_csv(args.tables/"tier1.csv")
@@ -181,3 +258,5 @@ if __name__ == "__main__":
     hubs = pd.read_csv(args.tables/"figure5/hub_scores_multi_trait.csv")
     hubs_plot(hubs,prot,args.dest,provisional)
     genome(prot,args.dest,provisional)
+    design(data,top,hubs,args.tables,args.dest,provisional)
+    stability(hubs,args.tables,args.dest,provisional)
