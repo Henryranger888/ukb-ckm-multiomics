@@ -190,7 +190,7 @@ def main():
     heatmap(full, tables)
     for ext in ("png", "pdf"):
         full.savefig(figures / f"Figure_6A.{ext}", bbox_inches=Bbox.from_extents(0, 5.90, 16.75, 10.95),
-                     dpi=args.dpi)
+                     dpi=args.dpi, metadata={"CreationDate": None} if ext == "pdf" else None)
     for name, fig in [("Supplementary_Figure_5", draw_s5(s5, counts)), ("Figure_6", full)]:
         fig.savefig(figures / f"{name}.pdf", metadata={"CreationDate": None})
         fig.savefig(figures / f"{name}.png", dpi=args.dpi)

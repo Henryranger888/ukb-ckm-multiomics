@@ -106,6 +106,17 @@ class Models(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "100 complete observations"):
             models.run(data, ["marker"], "olink", "bmi", fast=True)
 
+    def test_link_statins_by_id(self):
+        risk = pd.DataFrame({"eid": [1, 3, 2]})
+        meds = pd.DataFrame({"eid": [2, 1], "a0": [0, 0], "a1": [1140861958, 0]})
+        joined = sensitivity.link_statins(risk, meds)
+        self.assertEqual(joined.eid.tolist(), [1, 3, 2])
+        self.assertFalse(joined.statin.iloc[0])
+        self.assertTrue(pd.isna(joined.statin.iloc[1]))
+        self.assertTrue(joined.statin.iloc[2])
+        with self.assertRaisesRegex(ValueError, "unique"):
+            sensitivity.link_statins(risk, pd.concat([meds, meds]))
+
     def test_selected_ldl(self):
         df = clinical_frame(500)
         df["baseline_lipid_lowering_drug"] = np.arange(len(df)) % 3 == 0

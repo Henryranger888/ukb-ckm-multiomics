@@ -2,12 +2,14 @@
 
 Run from `01_association_analysis` with the standard analysis dependencies.
 Use approved local data and output directories outside the checkout.
-The first command uses the existing UKB results and S5 input. Include a
-participant-aligned `statin` indicator from `sensitivity.statin_flag`
-using all UKB field 20003 recruitment arrays. Preserve missing linkage.
+The first command uses the existing UKB results and S5 input. Use an S5 table with a unique participant key (`eid`). The medication parquet
+must contain only `eid` and all UKB field 20003 recruitment arrays, one row
+per linked participant. The code matches participants by ID. An unlinked
+record remains missing and is excluded from the additional statin restriction.
+For a prepared S5 file with an existing `statin` flag, omit `--medications`.
 
 ```sh
-python sensitivity.py "$SCREENS" "$OUT" --ldl "$S5_WITH_STATIN" \
+python sensitivity.py "$SCREENS" "$OUT" --ldl "$S5" --medications "$MEDICATIONS" \
   --features angptl3 ctsb il1rn inhbb inhbc ncan
 python aric/comparisons.py "$VISIT5" "$VISITS" "$HOSPITAL" "$PAIRS" \
   "$OUT/LDL_selected.csv" "$OUT"

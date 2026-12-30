@@ -23,6 +23,20 @@ def statin_flag(medications):
     return medications.apply(pd.to_numeric).isin(STATINS).any(axis=1)
 
 
+def link_statins(ldl, medications):
+    """Join prepared S5 and the recruitment medication arrays by participant ID."""
+    if "statin" in ldl:
+        raise ValueError("Provide the unmerged S5 table when using medication arrays")
+    for frame in (ldl, medications):
+        if "eid" not in frame or frame.eid.isna().any() or not frame.eid.is_unique:
+            raise ValueError("Supply a unique, nonmissing eid in each file")
+    flags = statin_flag(medications.set_index("eid")).rename("statin")
+    result = ldl.join(flags, on="eid", validate="one_to_one")
+    if result.statin.isna().all():
+        raise ValueError("No linked medication records. Check the participant IDs")
+    return result
+
+
 def untreated_ldl(df, features):
     """Selected Olink contrasts per SD in the full LDL-C cohort, nominal P values.
 
@@ -78,8 +92,11 @@ def main():
     parser.add_argument("results", type=Path, help="Directory of run_panel.py CSV outputs")
     parser.add_argument("dest", type=Path)
     parser.add_argument("--ldl", type=Path, help="S5 parquet, optionally including statin")
+    parser.add_argument("--medications", type=Path, help="Parquet with eid and field 20003 baseline arrays")
     parser.add_argument("--features", nargs="+")
     args = parser.parse_args()
+    if args.medications and not args.ldl:
+        parser.error("--medications requires --ldl")
     args.dest.mkdir(exist_ok=True, parents=True)
     for first, second in [("S39base", "S39egfr"), ("S19", "S40p"), ("S20", "S40m")]:
         tables = [pd.read_csv(args.results / (key + ".csv")) for key in (first, second)]
@@ -87,7 +104,10 @@ def main():
     if args.ldl:
         if not args.features:
             parser.error("Supply the LDL-C markers with --features")
-        out = untreated_ldl(pd.read_parquet(args.ldl), args.features)
+        ldl = pd.read_parquet(args.ldl)
+        if args.medications:
+            ldl = link_statins(ldl, pd.read_parquet(args.medications))
+        out = untreated_ldl(ldl, args.features)
         out.to_csv(args.dest / "LDL_selected.csv", index=False)
 
 

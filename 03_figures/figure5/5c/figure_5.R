@@ -18,6 +18,11 @@ stopifnot(nrow(selected) == 8, !anyDuplicated(selected[c("feature", "trait")]))
 data <- bind_rows(lapply(unique(selected$trait), function(tr) {
     raw <- read.delim(file.path(args[2], paste0(tr, "_pGWAS.tsv")),
                       na.strings = c("-", "NA", ""), stringsAsFactors = FALSE)
+    raw <- raw %>%
+        filter(SMR_Status == "SUCCESS") %>%
+        select(Gene, Coloc_Lead_SNP, Chr, Pos, SMR_topSNP, SMR_b_SMR, SMR_se_SMR,
+               SMR_p_SMR, SMR_p_HEIDI) %>%
+        distinct()
     loci <- filter(selected, trait == tr)
     z <- inner_join(loci, raw, by = c(feature = "Gene", lead_snp = "Coloc_Lead_SNP",
                                       chrom = "Chr", pos = "Pos"))
@@ -25,7 +30,7 @@ data <- bind_rows(lapply(unique(selected$trait), function(tr) {
     stopifnot(nrow(z) == nrow(loci), all(z$SMR_se_SMR > 0),
               all(is.finite(z$SMR_b_SMR)), all(z$SMR_p_SMR > 0),
               all(abs(z$smr_p / z$SMR_p_SMR - 1) < 1e-8),
-              all(abs(z$heidi_p - z$SMR_p_HEIDI) < 1e-10))
+              all(abs(z$heidi_p / pmax(z$SMR_p_HEIDI, 1e-300) - 1) < 1e-8))
     transmute(z, protein = feature, trait, domain = ifelse(trait == "eGFR", "Kidney", "Metabolic"),
               lead_snp, instrument = SMR_topSNP, beta = SMR_b_SMR, se = SMR_se_SMR,
               smr_p, heidi_p, tier)
