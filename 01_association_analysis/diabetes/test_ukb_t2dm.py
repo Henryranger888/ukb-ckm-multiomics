@@ -4,7 +4,7 @@ import unittest
 import numpy as np
 import pandas as pd
 
-from ukb_t2dm import PC, checked_first_occurrence, clinical_dates, derive, panel_data
+from ukb_t2dm import check_for_reporting, PC, checked_first_occurrence, clinical_dates, derive, panel_data
 
 
 class TestDiabetes(unittest.TestCase):
@@ -37,6 +37,12 @@ class TestDiabetes(unittest.TestCase):
                           "read_3": ["C10E.", "C10F.", "C10F."]})
         self.dx = clinical_dates(h, g)
         self.cohort, self.stats = derive(self.base, self.fo.iloc[::-1], self.reference, self.dx)
+
+    def test_reporting_checks(self):
+        with self.assertRaisesRegex(ValueError, "direct"):
+            check_for_reporting(self.stats)
+        with self.assertRaisesRegex(ValueError, "events_after_death"):
+            check_for_reporting(self.stats, direct_key_confirmed=True)
 
     def test_exclusions_and_clinical_priority(self):
         y = self.cohort.set_index("eid")

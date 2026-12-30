@@ -140,6 +140,7 @@ and risk sets plus the previously estimated genetic and ARIC data.
 ```bash
 python 01_association_analysis/run_panel.py "$PREPARED" "$OUT/screens"
 python 01_association_analysis/sensitivity.py "$OUT/screens" "$OUT/comparisons"
+python 02_genetics_coloc_smr/assemble.py "$OUT/screens" "$INPUTS" "$OUT/without_diabetes"
 python 02_genetics_coloc_smr/assemble.py "$OUT/screens" "$INPUTS" "$OUT/tables" --diabetes-status provisional
 python 03_figures/panel_figures.py "$OUT/screens" "$OUT/tables" "$OUT/figures"
 Rscript 03_figures/figure5/5c/figure_5.R "$OUT/tables"
@@ -150,9 +151,12 @@ python 03_figures/enrichment/reproduce.py "$OUT/tables/enrichment_inputs" "$OUT/
 - `PREPARED` contains the files in the [clinical guide](01_association_analysis).
   Use the full approved roster to construct each risk set. Replaying an
   existing diabetes table tests estimation only. Keep the provisional label
-  until the directly keyed source dates, eligibility, follow-up, event audit
-  and refreshed marker matrices have been checked. The status argument
-  records provenance supplied by the analyst and cannot establish linkage.
+  for the full-panel replay. The default assembly excludes S17, S18 and
+  T2DM genetic rows before computing tiers, scores or external eligibility.
+  The two assemblies require separate, empty output directories.
+  The full-panel plots and enrichment use the provisional assembly.
+  Check directly keyed source dates, eligibility, follow-up, event timing
+  and refreshed marker matrices before interpreting diabetes results.
 - `INPUTS/leads.csv` contains the combined lead rows from the [genetics
   workflow](02_genetics_coloc_smr) with columns `omic_type,trait,feature,
   chrom,pos,lead_snp,pp_h4,smr_p,heidi_p`. Include missing test results.

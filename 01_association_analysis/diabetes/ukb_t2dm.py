@@ -156,11 +156,27 @@ def derive(roster, first_occurrence, reference, clinical):
                                   incident[["clinical", "repeat"]].isna().all(axis=1)).sum()),
         "first_dates_after_death": int(x.p130708.gt(x.death_date).sum()),
         "events_after_death": int((positive & earliest.gt(x.death_date)).sum()),
+        "events_after_administrative_date": int(
+            (positive & earliest.gt(pd.Timestamp("2023-12-31"))).sum()),
+        "first_special_future_date": int(x.p130708.eq(pd.Timestamp("2037-07-07")).sum()),
+        "prevalent_incident_code_only": int((~excluded & x.t2dm_date.le(base)).sum()),
         "first_matches_clinical": int(x.p130708.eq(x.t2dm_date).sum()),
     }
     cohort = pd.DataFrame({"event": earliest.notna().astype(int),
                            "follow_up_years": days / 365.25}, index=x.index)
     return cohort.loc[positive].reset_index(), audit
+
+
+def check_for_reporting(audit, *, direct_key_confirmed=False):
+    """Screen for linkage and timing problems without changing the case definition."""
+    if not direct_key_confirmed:
+        raise ValueError("Verify the direct, same-release export and its participant keys")
+    flags = ("first_dates_after_death", "events_after_death",
+             "events_after_administrative_date", "first_special_future_date",
+             "prevalent_incident_code_only")
+    issues = {name: audit[name] for name in flags if audit[name]}
+    if issues:
+        raise ValueError(f"Resolve flagged source records before reporting: {issues}")
 
 
 def panel_data(cohort, covariates, processed_markers, features, panel):

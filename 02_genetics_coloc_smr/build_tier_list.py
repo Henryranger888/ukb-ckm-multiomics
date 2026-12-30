@@ -56,6 +56,8 @@ def clinical_support(associations):
         raise ValueError("Supply one row per feature and clinical endpoint. Check trait names.")
     a = a[~a.trait.isin(["Baseline_eGFR", "UACR"])].copy()
     a["trait"] = a.trait.replace(renal)
+    if a.q.isna().any():
+        raise ValueError("Missing clinical q values")
     a["phenotype_pass"] = a.q.lt(0.05)
     return a.groupby(PAIR, as_index=False).phenotype_pass.any()
 
@@ -78,6 +80,9 @@ def assign_tiers(leads, associations, protein_heidi=0.01):
         d = d.sort_values(["smr_p", "heidi_p"], na_position="last").drop_duplicates(LOCUS)
 
     d = d.merge(clinical_support(associations), how="left", on=PAIR, validate="m:1")
+    if d.phenotype_pass.isna().any():
+        raise ValueError("Missing clinical results for one or more genetic pairs. "
+                         "Exclude unassessed traits from both inputs and check biomarker names.")
     d["phenotype_pass"] = d.phenotype_pass.eq(True)
     nmr = d.omic_type.eq("metabolomics")
     tested = nmr & d.smr_p.notna()

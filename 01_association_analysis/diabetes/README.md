@@ -28,12 +28,14 @@ Take the earliest qualifying post-recruitment clinical or first E11 date or the 
 Place the diabetes folder and its parent association folder on the Python import path. The cohort and marker data remain in the approved analysis environment.
 
 ```python
-from ukb_t2dm import clinical_dates, derive, panel_data
+from ukb_t2dm import clinical_dates, derive, panel_data, check_for_reporting
 from cox_regression import run
 
 clinical = clinical_dates(hospital, gp)
 cohort, audit = derive(roster, first_occurrence, reference, clinical)
 print(audit)
+# Set this Boolean from the documented export provenance.
+check_for_reporting(audit, direct_key_confirmed=direct_key_confirmed)
 
 # After reviewing the linkage and event audit, use "olink" or "nmr".
 frame, controls = panel_data(cohort, covariates, processed_markers, features, panel)

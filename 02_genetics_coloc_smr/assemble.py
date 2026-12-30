@@ -22,9 +22,11 @@ def read(path):
     return pd.read_csv(path, float_precision="round_trip")
 
 
-def clinical(src):
+def clinical(src, withhold=False):
     frames = []
     for j in range(1, 21):
+        if withhold and j in (17, 18):
+            continue
         a = read(src / f"S{j}.csv")
         if j % 2:
             a["feature"] = a.feature.str.upper()
@@ -113,10 +115,16 @@ def direction_table(a, top, effects):
 
 
 def main(src, inputs, dest, status):
+    if status not in ("provisional", "withheld"):
+        raise ValueError("Choose withheld or provisional for the diabetes endpoint")
+    if dest.exists() and any(dest.iterdir()):
+        raise ValueError("Use a fresh output directory for each analysis")
     dest.mkdir(parents=True, exist_ok=True)
     (dest / "diabetes_status.txt").write_text(status + "\n")
-    a = clinical(src)
+    a = clinical(src, withhold=status == "withheld")
     leads = read(inputs / "leads.csv")
+    if status == "withheld":
+        leads = leads[leads.trait.ne("T2DM")].copy()
     loci, pairs = assign_tiers(leads, a)
     _, strict = assign_tiers(leads, a, .05)
     top = pairs[pairs.tier == 1].copy()
@@ -177,6 +185,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for arg in ("screens", "inputs", "dest"):
         parser.add_argument(arg, type=Path)
-    parser.add_argument("--diabetes-status", choices=["provisional", "verified"], required=True)
+    parser.add_argument("--diabetes-status", choices=["withheld", "provisional"], default="withheld")
     args = parser.parse_args()
     main(args.screens, args.inputs, args.dest, args.diabetes_status)
