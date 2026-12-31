@@ -39,8 +39,7 @@ DBP plus treatment flags and applies the specified adjustments once.
 - [Kidney endpoints](01_association_analysis/kidney) cover slope, the
   composite event, and the subgroup without baseline CKD.
 - [Diabetes](01_association_analysis/diabetes) uses the supplied S17 and S18
-  risk sets. The guide describes how E11 dates were linked and how to
-  construct the cohorts from participant-level records.
+  risk sets. The guide also describes cohort construction from UKB source fields.
 - The primary Cox estimates use unpenalized partial likelihood with Efron
   ties. Linear fits use a ridge penalty of 0.01. Apply Benjamini–Hochberg
   correction separately to the complete screen for each outcome and panel.

@@ -120,7 +120,6 @@ def main(src, inputs, dest):
     if set(leads.loc[leads.trait.eq("T2DM"), "omic_type"]) != {"proteomics", "metabolomics"}:
         raise ValueError("Supply the T2DM genetic leads for both panels")
     dest.mkdir(parents=True, exist_ok=True)
-    (dest / "diabetes_status.txt").write_text("provisional\n")
     loci, pairs = assign_tiers(leads, a)
     _, strict = assign_tiers(leads, a, .05)
     top = pairs[pairs.tier == 1].copy()

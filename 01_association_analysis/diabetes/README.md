@@ -4,8 +4,6 @@
 
 The [panel driver](../run_panel.py) fits S17 and S18 on the supplied risk sets. The [table assembly](../../02_genetics_coloc_smr/assemble.py) uses those estimates and the T2DM genetic leads. Both steps preserve the supplied eligibility, events and follow-up. Neither step calls the reconstruction below.
 
-The supplied risk sets use a row-position join for field 130708. The row order differs between the ID and date exports.
-
 ## Participant keys for reconstruction
 
 Use a single export with `eid` and field 130708 in the same record. Retain participants without a date. Include the E11 source code (field 130709) when available.

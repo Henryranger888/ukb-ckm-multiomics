@@ -245,7 +245,8 @@ if __name__ == "__main__":
             f = pd.read_csv(args.screens/f"{trait}_{panel}.csv")
             frames.append(f.assign(trait=trait,omic_type=label,tier1=False))
     data = pd.concat(frames, ignore_index=True)
-    if (args.tables/"diabetes_status.txt").read_text().strip() != "provisional":
+    diabetes = data.loc[data.trait.eq("T2DM"), ["table", "omic_type"]]
+    if set(zip(diabetes["table"], diabetes["omic_type"])) != {("S17", "proteomics"), ("S18", "metabolomics")}:
         parser.error("Use the full panel from assemble.py, including S17 and S18")
     volcano(data,["egfr","uacr","SBP","DBP","LDL","HDL","TG","BMI"],4,args.dest,"Figure_2")
     volcano(data,["eGFR_Slope","Kidney","CAD","T2DM"],4,args.dest,"Figure_3")
