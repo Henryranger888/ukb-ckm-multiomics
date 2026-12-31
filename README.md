@@ -69,8 +69,8 @@ the representative colocalization lead for each link. The [enrichment
 workflow](03_figures/enrichment) produces Figure 6 and Supplementary
 Figures 1 and 5, including all tested terms and their backgrounds.
 
-Figures 1–3, 5 and 6 were assembled in BioRender. Use `figure2/clinical_panels.R` for
-the paired panels in Figures 2–3, `figure5/5c/figure_5.R` for the forest plots and
+Use `figure2/clinical_panels.R` for the paired panels in Figures 2–3,
+`figure5/5c/figure_5.R` for the forest plots and
 `enrichment/reproduce.py` for the Figure 6A panel. Supplementary Figure 6 shows
 the top-five frequencies in `figure5/hub_stability.csv`. The diagnostic summary
 also shows rank intervals. Additional standalone scripts follow.
