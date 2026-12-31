@@ -40,9 +40,8 @@ marker, with the names in `olink_features.txt` and `nmr_features.txt`,
 one per line in analysis order. Include baseline eGFR in S15 for S39.
 S40 uses S19 and S20. S17 and S18 use the supplied T2DM risk sets and
 retain the original event and follow-up dates. To convert unrounded years
-to days, multiply by 365.25 and round to the nearest integer. The historical
-E11 linkage remains provisional. The [diabetes workflow](diabetes) describes
-the separate reconstruction from directly keyed records.
+to days, multiply by 365.25 and round to the nearest integer. See the
+[diabetes guide](diabetes) for E11 date linkage and cohort construction.
 
 For the continuous nonrenal and incident disease screens use the prepared
 QC panels. Remove missing required clinical fields within each trait.

@@ -32,7 +32,7 @@ inhbc[, snp_id := paste(CHROM, POS19, sep = ":")]
 # 2. Load eGFR GWAS data (for chr12 region)
 # ============================================
 message("Loading eGFR GWAS data...")
-# eGFR file is large, so we'll filter for chr12 region only using fread
+# Read the eGFR file before selecting chromosome 12.
 egfr <- fread("eGFR_GWAS.txt")
 
 # Check column names
@@ -75,7 +75,7 @@ message(paste("INHBC-LDL merged SNPs:", nrow(merged_ldl)))
 # ============================================
 # 5. Allele harmonization
 # ============================================
-# For eGFR: Check if alleles match or need to be flipped
+# Align eGFR and LDL effect alleles to the INHBC alleles.
 harmonize_alleles <- function(dt, a1_col1, a2_col1, a1_col2, a2_col2, beta_col, flip_suffix = "_harm") {
   dt <- copy(dt)
   
@@ -99,15 +99,7 @@ harmonize_alleles <- function(dt, a1_col1, a2_col1, a1_col2, a2_col2, beta_col, 
 message("Merged eGFR columns: ", paste(colnames(merged_egfr), collapse = ", "))
 message("Merged LDL columns: ", paste(colnames(merged_ldl), collapse = ", "))
 
-# The BETA column from INHBC pQTL is just "BETA" (no suffix needed since it's first in merge)
-# The BETA column from eGFR is "BETA" but may have different behavior
-
-# For eGFR, the BETA column from eGFR file is just "BETA" but INHBC BETA might be renamed
-# Let's check and use correct column names
-# After merge with suffixes, INHBC BETA -> BETA_inhbc, eGFR BETA stays as BETA
-
-# Harmonize eGFR (ALLELE0/ALLELE1 vs REF/ALT)
-# Need to find the actual eGFR beta column name after merge
+# Select the eGFR effect column after merging by chromosome and position.
 egfr_beta_col <- grep("^BETA$|BETA_egfr", names(merged_egfr), value = TRUE)
 egfr_beta_col <- egfr_beta_col[!grepl("inhbc", egfr_beta_col, ignore.case = TRUE)][1]
 message("eGFR beta column: ", egfr_beta_col)
@@ -119,8 +111,7 @@ message(paste("After eGFR harmonization:", nrow(merged_egfr), "SNPs"))
 merged_ldl <- harmonize_alleles(merged_ldl, "ALLELE0", "ALLELE1", "REF", "ALT", "EFFECT_SIZE", "_harm")
 message(paste("After LDL harmonization:", nrow(merged_ldl), "SNPs"))
 
-# Ensure numeric conversion
-# Get the INHBC beta column name (should have suffix _inhbc if merge added suffix)
+# Use the INHBC effect column from each merged table.
 inhbc_beta_col_egfr <- grep("BETA.*inhbc|^BETA$", names(merged_egfr), value = TRUE)[1]
 inhbc_beta_col_ldl <- grep("BETA.*inhbc|^BETA$", names(merged_ldl), value = TRUE)[1]
 message("INHBC beta column in eGFR data: ", inhbc_beta_col_egfr)
@@ -155,7 +146,6 @@ inhbc_start <- min(inhbc$POS19)
 inhbc_end <- max(inhbc$POS19)
 
 # Format anchor variant for API: "chr:pos_ref/alt"
-# We need to find the alleles for the lead SNP
 lead_snp_data <- inhbc[rsid == lead_rsid]
 if (nrow(lead_snp_data) > 0) {
   anchor_variant <- paste0(inhbc_chrom, ":", lead_pos, "_", 

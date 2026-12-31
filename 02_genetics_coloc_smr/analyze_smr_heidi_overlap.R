@@ -99,7 +99,7 @@ process_omic <- function(omic_type) {
         match_idx <- which(trait_lookup$Feature_Lower == tolower(feature))
         
         if (length(match_idx) > 0) {
-          # Use first match if multiple (shouldn't be, but safe)
+          # Use the first case-insensitive feature match.
           idx <- match_idx[1]
           assoc_p <- trait_lookup$Assoc_P[idx]
           assoc_fdr <- trait_lookup$Assoc_FDR[idx]

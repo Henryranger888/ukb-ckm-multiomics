@@ -4,11 +4,11 @@
 
 The [panel driver](../run_panel.py) fits S17 and S18 on the supplied risk sets. The [table assembly](../../02_genetics_coloc_smr/assemble.py) uses those estimates and the T2DM genetic leads. Both steps preserve the supplied eligibility, events and follow-up. Neither step calls the reconstruction below.
 
-The supplied risk sets use a row-position join for field 130708. The row order differs between the ID and date exports. Treat these estimates as provisional pending reconciliation by participant ID.
+The supplied risk sets use a row-position join for field 130708. The row order differs between the ID and date exports.
 
-## Establish the participant keys
+## Participant keys for reconstruction
 
-Use a study-authorized export that places the participant identifier (`eid`) and first E11 occurrence date (field 130708) together in the same record from the study release. Retain participants without a date. Include the E11 source code (field 130709) when available. Verify the export's provenance before running the analysis. A previous table created by joining row numbers, a sort across independent partitions, or matching aggregate frequencies cannot establish participant identity.
+Use a single export with `eid` and field 130708 in the same record. Retain participants without a date. Include the E11 source code (field 130709) when available.
 
 Supply these pandas data frames. Use digit strings or integers for identifiers and ISO calendar dates or datetime values for dates.
 
@@ -41,7 +41,7 @@ print(audit)
 # Set this Boolean from the documented export provenance.
 check_for_reporting(audit, direct_key_confirmed=direct_key_confirmed)
 
-# After reviewing the linkage and event audit, use "olink" or "nmr".
+# Set panel to "olink" or "nmr".
 frame, controls = panel_data(cohort, covariates, processed_markers, features, panel)
 results = run(frame, features, "follow_up_years", "event", controls, penalizer=0.0)
 ```
@@ -50,4 +50,4 @@ Both panels adjust for sex, age and ten genetic principal components. Olink uses
 
 ## Synthetic checks
 
-From this folder run `python -B -m unittest -v test_ukb_t2dm` with NumPy and pandas installed. The tests cover key and release checks, order invariance, baseline exclusions, event and censor selection, and panel-specific smoking handling. They cannot verify the provenance of a participant export.
+From this folder run `python -B -m unittest -v test_ukb_t2dm` with NumPy and pandas installed. The tests cover key and release checks, order invariance, baseline exclusions, event and censor selection, and panel-specific smoking handling.

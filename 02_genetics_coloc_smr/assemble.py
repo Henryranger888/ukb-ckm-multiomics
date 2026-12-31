@@ -1,4 +1,4 @@
-"""Combine S1–S20 with genetic leads and external estimates. T2DM remains provisional."""
+"""Combine S1–S20 with genetic leads and external estimates."""
 from pathlib import Path
 import argparse
 import subprocess

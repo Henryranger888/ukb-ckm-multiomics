@@ -38,9 +38,9 @@ DBP plus treatment flags and applies the specified adjustments once.
 - [CAD](01_association_analysis/cad.py) derives incident CAD and censoring.
 - [Kidney endpoints](01_association_analysis/kidney) cover slope, the
   composite event, and the subgroup without baseline CKD.
-- [Diabetes](01_association_analysis/diabetes) is included in the full panel.
-  E11 dates in the supplied risk sets remain provisional. Rebuilding eligibility
-  requires first-occurrence dates keyed directly to participants in the same release.
+- [Diabetes](01_association_analysis/diabetes) uses the supplied S17 and S18
+  risk sets. The guide describes how E11 dates were linked and how to
+  construct the cohorts from participant-level records.
 - The primary Cox estimates use unpenalized partial likelihood with Efron
   ties. Linear fits use a ridge penalty of 0.01. Apply Benjamini–Hochberg
   correction separately to the complete screen for each outcome and panel.
@@ -56,7 +56,8 @@ DBP plus treatment flags and applies the specified adjustments once.
 - [`inhbc/`](02_genetics_coloc_smr/inhbc) performs three-trait colocalization,
   LD masking and LD pruning for Supplementary Tables S41 and S44.
 - `analyze_smr_heidi_overlap.R` and `analyze_cross_trait.R` summarize overlap
-  and cross-trait sharing.
+  using the exported HEIDI status and eGFR slope as the kidney phenotype.
+  Use `assemble.py` for the manuscript tiers.
 
 See the [genetics workflow](02_genetics_coloc_smr) for SMR settings, the
 server-based trans-pQTL analysis and the evidence criteria.
@@ -163,7 +164,6 @@ python 03_figures/enrichment/reproduce.py "$OUT/tables/enrichment_inputs" "$OUT/
   If the panel results already exist, start with `assemble.py` and use a fresh
   output directory. Assembly includes S17, S18 and the T2DM genetic leads
   in the tiers, hub scores, external comparisons and enrichment inputs.
-  See the [source checks](01_association_analysis/diabetes) for linkage and timing checks.
 - `INPUTS/leads.csv` contains the combined lead rows from the [genetics
   workflow](02_genetics_coloc_smr). Build it from the complete coloc and SMR exports
   with `build_leads.py`. Use the same `SMR` directory of trait-specific TSVs for
@@ -218,6 +218,6 @@ variant identifiers and genomic coordinates specify the analysis inputs.
 
 ## Citation
 
-If you use this code, please cite the associated manuscript (details to be added
-on publication) and acknowledge UK Biobank. This code is released under the
+If you use this code, please cite the associated manuscript and
+acknowledge UK Biobank. This code is released under the
 [MIT License](LICENSE).

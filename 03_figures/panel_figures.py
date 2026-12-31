@@ -23,16 +23,13 @@ NAMES = dict(T2DM="Type 2 diabetes", TG="Triglycerides", HDL="HDL-C", LDL="LDL-C
              eGFR_Slope="eGFR slope", Kidney="Kidney event", egfr="Baseline eGFR", uacr="UACR")
 
 
-def save(fig, folder, name, provisional=False):
-    if provisional:
-        fig.text(.5, .013, "Provisional   •   UKB diabetes linkage pending", ha="center",
-                 color="#914B12", fontsize=9)
+def save(fig, folder, name):
     fig.savefig(folder/(name+".pdf"), metadata={"CreationDate": None})
     fig.savefig(folder/(name+".png"), dpi=300)
     plt.close(fig)
 
 
-def volcano(data, keys, ncol, dest, name, provisional):
+def volcano(data, keys, ncol, dest, name):
     nrow = len(keys) // ncol
     fig = plt.figure(figsize=(13, 6.3*nrow+.5))
     grid = fig.add_gridspec(nrow, ncol, wspace=.36, hspace=.32, left=.067, right=.983,
@@ -89,10 +86,10 @@ def volcano(data, keys, ncol, dest, name, provisional):
                frameon=False)
     fig.text(.5, .31/fig.get_figheight(), "Counts show associations with q < 0.05. Dashed lines mark "
              "the panel threshold. Values of −log₁₀(P) are capped at 300.", ha="center", size=8)
-    save(fig, dest, name, provisional)
+    save(fig, dest, name)
 
 
-def hubs_plot(hubs, prot, dest, provisional):
+def hubs_plot(hubs, prot, dest):
     fig, (a,b) = plt.subplots(1, 2, figsize=(11, 6.7))
     fig.subplots_adjust(wspace=.4, left=.11, right=.955, top=.89, bottom=.19)
     y = np.arange(len(hubs))
@@ -127,10 +124,10 @@ def hubs_plot(hubs, prot, dest, provisional):
         ax.set_yticks(y,genes)
         ax.set_ylim(len(y)-.4,-.6)
         ax.set_title(title, loc="left", weight="bold", pad=14)
-    save(fig,dest,"Figure_5AB",provisional)
+    save(fig,dest,"Figure_5AB")
 
 
-def genome(prot, dest, provisional):
+def genome(prot, dest):
     # GRCh37 primary chromosome lengths in Mb.
     lengths = np.array([249.251,243.200,198.023,191.155,180.916,171.116,159.139,
                         146.365,141.214,135.535,135.007,133.852,115.170,107.350,
@@ -158,11 +155,11 @@ def genome(prot, dest, provisional):
     ax.set_xlabel("Chromosome  (GRCh37)",labelpad=10)
     ax.set_title(f"Tier 1 protein associations by colocalization lead   ·   {len(prot)} links",
                  loc="left",weight="bold",pad=12)
-    save(fig,dest,"Figure_7",provisional)
+    save(fig,dest,"Figure_7")
 
 
 
-def design(data, top, hubs, tables, dest, provisional):
+def design(data, top, hubs, tables, dest):
     fig = plt.figure(figsize=(10.6, 7.3))
     ax = fig.add_axes([.045,.06,.91,.9])
     ax.set_xlim(0,1)
@@ -204,10 +201,10 @@ def design(data, top, hubs, tables, dest, provisional):
     label(.01,.044,f"{aric.gene.nunique()} of {len(hubs)} multi-trait proteins mapped to ARIC assays",size=10.5)
     label(.99,.078,f"{int(aric.replicates.sum())} of {len(aric)} clinical associations replicated",size=13,
           weight="bold",color=BLUE,ha="right")
-    save(fig,dest,"Figure_1",provisional)
+    save(fig,dest,"Figure_1")
 
 
-def stability(hubs, tables, dest, provisional):
+def stability(hubs, tables, dest):
     rank = pd.read_csv(tables/"figure5/hub_stability.csv").set_index("protein").loc[hubs.protein]
     fig,(a,b) = plt.subplots(1,2,figsize=(10,6),gridspec_kw={"width_ratios":[1.65,1]})
     fig.subplots_adjust(left=.14,right=.95,top=.84,bottom=.20,wspace=.17)
@@ -233,7 +230,7 @@ def stability(hubs, tables, dest, provisional):
         ax.grid(axis="x",color="#D8E0E6",lw=.6)
         ax.set_axisbelow(True)
     fig.text(.14,.079,"Blue indicates links across CKM domains. Gray indicates links within one domain.",size=9)
-    save(fig,dest,"Supplementary_Figure_6",provisional)
+    save(fig,dest,"Supplementary_Figure_6")
 
 
 if __name__ == "__main__":
@@ -249,14 +246,13 @@ if __name__ == "__main__":
             frames.append(f.assign(trait=trait,omic_type=label,tier1=False))
     data = pd.concat(frames, ignore_index=True)
     if (args.tables/"diabetes_status.txt").read_text().strip() != "provisional":
-        parser.error("This layout requires the provisional full panel, including T2DM")
-    provisional = True
-    volcano(data,["egfr","uacr","SBP","DBP","LDL","HDL","TG","BMI"],4,args.dest,"Figure_2",False)
-    volcano(data,["eGFR_Slope","Kidney","CAD","T2DM"],4,args.dest,"Figure_3",provisional)
+        parser.error("Use the full panel from assemble.py, including S17 and S18")
+    volcano(data,["egfr","uacr","SBP","DBP","LDL","HDL","TG","BMI"],4,args.dest,"Figure_2")
+    volcano(data,["eGFR_Slope","Kidney","CAD","T2DM"],4,args.dest,"Figure_3")
     top = pd.read_csv(args.tables/"tier1.csv")
     prot = top[top.omic_type.eq("proteomics")]
     hubs = pd.read_csv(args.tables/"figure5/hub_scores_multi_trait.csv")
-    hubs_plot(hubs,prot,args.dest,provisional)
-    genome(prot,args.dest,provisional)
-    design(data,top,hubs,args.tables,args.dest,provisional)
-    stability(hubs,args.tables,args.dest,provisional)
+    hubs_plot(hubs,prot,args.dest)
+    genome(prot,args.dest)
+    design(data,top,hubs,args.tables,args.dest)
+    stability(hubs,args.tables,args.dest)

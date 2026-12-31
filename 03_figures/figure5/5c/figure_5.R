@@ -76,7 +76,7 @@ create_forest_plot <- function(data, protein_name, xlim = NULL) {
   # Get colors in the correct order for y-axis labels (reversed to match trait_ordered)
   y_axis_colors <- domain_colors[as.character(rev(data$domain))]
 
-  # Calculate point sizes with better scaling (2 to 4 range - smaller)
+  # Scale marker sizes from 1.5 to 2.85 by −log10(P).
   size_min <- 1.5
   size_max <- 2.85
   p_range <- range(data$neg_log_p)

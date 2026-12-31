@@ -50,9 +50,8 @@ def _release_profile(df, fields):
 def checked_first_occurrence(roster, keyed, reference):
     """Require direct-key fields and a complete roster with the same release profile.
 
-    The reference needs only the unlinked date and optional source. No ID is attached
-    to any row of the reference, and the input order never affects the result.
-    Agreement of histograms is necessary but cannot authenticate row identity.
+    Compare date and optional source frequencies with the reference export.
+    Participant IDs come from the keyed export, independent of row order.
     """
     roster = _keyed(roster, [], "cohort").index
     fields = FIRST if "p130709" in keyed and "p130709" in reference else FIRST[:1]

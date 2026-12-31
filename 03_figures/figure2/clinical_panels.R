@@ -148,7 +148,7 @@ FONT_GENE_LABEL <- 5.6
 FONT_META_LABEL <- 6.0
 FONT_DIR_LABEL <- 5.5
 FONT_PANEL_TITLE <- 22
-# Inherited panel-specific gold whitelist. Eligibility still requires q < .05.
+# Gold marks selected Tier 1 proteins with q < 0.05.
 HIGH_CONF_PROTEINS <- list(egfr=c("PGF","INHBC"),uacr=c("CTSB","INHBC"),
                            slope=c("PGF","INHBC"),event=c("CTSB","INHBC"),CAD="PCSK9",T2DM=c("TSPAN8","PAM"))
 labels <- c(egfr="Baseline eGFR",uacr="UACR",slope="eGFR Slope",event="Kidney Event",CAD="Coronary Artery Disease",T2DM="Type 2 Diabetes")
@@ -172,9 +172,8 @@ load_panel <- function(k,m){
  d$score <- -log10(pmax(d$p,1e-300))
  d
 }
-# Leader positions on a 558 x 651 reference canvas. The numeric estimates, axes,
-# point and label selection remain entirely data-driven; only label placement
-# is fixed here to prevent overlaps across devices and with the axes.
+# Use preset label positions for highlighted features on a 558 × 651 canvas.
+# The CAD panel also labels GDF15.
 anchors <- list(
   egfr=list(
     protein=rbind(PGF=c(151,107),AGRN=c(151,139),INHBB=c(153,179),GIPC2=c(162,228),
@@ -247,7 +246,7 @@ label_layer <- function(k,lab,upper,xcap,ymax) {
 panel <- function(k,d,xcap,upper=TRUE) {
     cap <- if(upper && k %in% c("egfr","uacr","slope")) 100 else 300
     d$p_plot <- pmin(d$score,cap)
-    # Preserve the original capped y scales. All updated x effects are plotted in full.
+    # Check that the x-axis contains every effect estimate.
     stopifnot(max(abs(d$effect))<=xcap)
     y_max <- min(max(d$p_plot)*1.05,cap)
     fdr <- -log10(max(d$p[d$q<.05]))
@@ -281,7 +280,7 @@ panel <- function(k,d,xcap,upper=TRUE) {
 create_miami <- function(k) {
     p <- load_panel(k,"proteomics")
     m <- load_panel(k,"metabolomics")
-    # Original baseline limits, with longitudinal limits expanded to avoid x clipping.
+    # Set axis limits by panel.
     xcap <- switch(k,slope=c(.2,.4),event=c(.7,.4),CAD=c(.5,.5),T2DM=c(.5,.5),BMI=c(.9,2.2),TG=c(.65,1.0),HDL=c(.7,.5),LDL=c(.5,.8),SBP=c(4.8,4.8),DBP=c(4,4),egfr=c(11.5,11.5),uacr=c(14.5,14.5))
     prot <- panel(k,p,xcap[1],TRUE)
     meta <- panel(k,m,xcap[2],FALSE)

@@ -1,13 +1,11 @@
-# Miami Plots for eGFR (baseline) and UACR regression results
-# Replicates exact format from kidney event / eGFR slope Miami plots
-# Same tier3 highlighting, same visual style
+# Standalone Miami plots for baseline eGFR and UACR.
 
 library(ggplot2)
 library(dplyr)
 library(patchwork)
 library(ggrepel)
 
-# --- Color palette (identical to miami_plots.R) ---
+# Color palette
 TIER1_COLOR <- "#E31A1C"
 GOLD_COLOR <- "#FFB300"
 CTSB_COLOR <- "#00BFC4"
@@ -32,7 +30,7 @@ tier3_meta <- tier3 %>% filter(trait == "eGFR", omic_type == "metabolomics") %>%
 
 cat(sprintf("Tier3 proteins: %d | metabolites: %d\n", length(tier3_prot), length(tier3_meta)))
 
-# --- Panel functions (exact copy from miami_plots.R) ---
+# Panel functions
 
 create_prot_panel <- function(data, effect_col, trait_name, trait_label, tier3_features,
                                x_cap = 0.20, p_cap = 300) {
