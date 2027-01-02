@@ -148,11 +148,6 @@ def main(src, inputs, dest):
     directions.to_csv(dest / "directions.csv", index=False)
     external = read(inputs / "aric.csv")
     aric = aric_table(a, hubs, external, top)
-    # Hubs require two distinct traits. A two-trait hub needs both of its links.
-    proteins = top.loc[top.omic_type.eq("proteomics")]
-    two_traits = proteins.groupby("feature").trait.transform("nunique").eq(2)
-    dependent = proteins.loc[two_traits & proteins.trait.eq("T2DM"), "feature"]
-    aric["requires_diabetes_link"] = aric.gene.isin(dependent) | aric.trait.eq(LABEL["T2DM"])
     aric.to_csv(dest / "S43.csv", index=False)
     # Build enrichment inputs from the exact Olink screens, retaining all markers.
     pathway = dest / "enrichment_inputs"

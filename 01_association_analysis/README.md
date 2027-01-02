@@ -38,10 +38,9 @@ Use one Parquet file per screen (S1.parquet to S20.parquet), plus
 kidney outcomes. Supply a unique participant key and one column per
 marker, with the names in `olink_features.txt` and `nmr_features.txt`,
 one per line in analysis order. Include baseline eGFR in S15 for S39.
-S40 uses S19 and S20. S17 and S18 use the supplied T2DM risk sets and
-retain the original event and follow-up dates. To convert unrounded years
-to days, multiply by 365.25 and round to the nearest integer. See the
-[diabetes guide](diabetes) for E11 date linkage and cohort construction.
+S40 uses S19 and S20. S17 and S18 use the preprocessed T2DM risk sets.
+Supply positive integer `days` and binary `event` for follow-up through
+the first event, death, loss to follow-up or 31 May 2022, whichever came first.
 
 For the continuous nonrenal and incident disease screens use the prepared
 QC panels. Remove missing required clinical fields within each trait.

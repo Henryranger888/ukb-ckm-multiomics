@@ -38,8 +38,7 @@ DBP plus treatment flags and applies the specified adjustments once.
 - [CAD](01_association_analysis/cad.py) derives incident CAD and censoring.
 - [Kidney endpoints](01_association_analysis/kidney) cover slope, the
   composite event, and the subgroup without baseline CKD.
-- [Diabetes](01_association_analysis/diabetes) uses the supplied S17 and S18
-  risk sets. The guide also describes cohort construction from UKB source fields.
+- T2DM models use the preprocessed S17 and S18 risk sets.
 - The primary Cox estimates use unpenalized partial likelihood with Efron
   ties. Linear fits use a ridge penalty of 0.01. Apply Benjamini–Hochberg
   correction separately to the complete screen for each outcome and panel.
@@ -184,13 +183,15 @@ python 03_figures/enrichment/reproduce.py "$OUT/tables/enrichment_inputs" "$OUT/
   is on the HR scale. S43 uses log HR throughout. The assembled tables include
   lead evidence, pairwise evidence tiers, hub rankings, 5,000 draws at a fixed
   lipid weight, the 0.33 lipid-weight comparison, and clinical replication.
-  The S43 field `requires_diabetes_link` flags T2DM comparisons and comparisons
-  for hubs whose two qualifying traits include T2DM.
 
 ### Sensitivity analyses
 
 See the [ARIC comparisons](01_association_analysis/aric/COMPARISONS.md) for
-kidney events, NCAN and LDL-C. To reproduce Supplementary Figure 3, supply the
+kidney events, NCAN and LDL-C. For the broader baseline medication exclusion,
+rerun S17 and S18 with the corresponding preprocessed risk sets in a separate
+input directory and write the results to a separate output directory.
+
+To reproduce Supplementary Figure 3, supply the
 Olink T2DM risk set (participant key `eid`, `time` in years, `event`, covariates
 and S17 protein columns) and a second parquet table with the same `eid`,
 `time`, `event` and three binary indicators. These are `drug_any` for relevant

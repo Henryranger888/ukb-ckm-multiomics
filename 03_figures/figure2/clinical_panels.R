@@ -13,6 +13,8 @@ top <- read.csv(file.path(tables, "tier1.csv"), stringsAsFactors = FALSE)
 a <- transform(a, panel = ifelse(trait == "eGFR_Slope", "slope", ifelse(trait == "Kidney", "event", trait)),
                omic = omic_type, effect = beta, tier1 = as.logical(tier1))
 columns <- c("panel", "omic", "feature", "effect", "p", "q", "tier1")
+# Keep the standard errors with their corresponding T2DM estimates.
+t2dm <- a[a$panel == "T2DM", c(columns, "se")]
 a <- a[columns]
 for (trait in c("egfr", "uacr")) {
     for (panel in c("olink", "nmr")) {
@@ -162,14 +164,23 @@ labels <- c(labels,SBP="Systolic BP",DBP="Diastolic BP",LDL="LDL Cholesterol",
 files <- c(files,SBP="Fig2C_SBP",DBP="Fig2D_DBP",LDL="Fig2E_LDL_Cholesterol",
  HDL="Fig2F_HDL_Cholesterol",TG="Fig2G_Triglycerides",BMI="Fig2H_BMI")
 load_panel <- function(k,m){
- d<-a[a$panel==k & a$omic==m,]
+ d <- if(k=="T2DM") t2dm[t2dm$omic==m,] else a[a$panel==k & a$omic==m,]
  stopifnot(nrow(d)==if(m=="proteomics")2919 else 325,
            max(abs(p.adjust(d$p,"BH")-d$q))<1e-9,all(d$q[d$tier1]<.05))
  d$highlight <- ifelse(d$tier1,"Tier 1","Other")
  if(m=="proteomics"){
    d$highlight[d$feature %in% HIGH_CONF_PROTEINS[[k]] & d$tier1]<-"Gold"
  }
- d$score <- -log10(pmax(d$p,1e-300))
+ if(k=="T2DM"){
+   # Evaluate two-sided Wald tails in log space, including very small P values.
+   stopifnot(all(is.finite(d$se)), all(d$se>0), all(d$p>=0 & d$p<=1))
+   d$score <- -(log(2)+pnorm(-abs(d$effect/d$se),log.p=TRUE))/log(10)
+   known <- d$p >= .Machine$double.xmin
+   stopifnot(all(is.finite(d$score)), all(abs(d$score[known]+log10(d$p[known]))<1e-8),
+             all(d$score[!known]>=-log10(.Machine$double.xmin)))
+ } else {
+   d$score <- -log10(pmax(d$p,1e-300))
+ }
  d
 }
 # Use preset label positions for highlighted features on a 558 × 651 canvas.
@@ -198,8 +209,9 @@ anchors <- list(
 
 anchors$CAD <- list(protein=rbind(PCSK9=c(433,139),FN1=c(471,221),NUDT5=c(265,239)),
  nmr=rbind(L_HDL_P=c(186,513),HDL_size=c(320,471),L_HDL_CE=c(185,438),L_HDL_PL=c(317,534),M_LDL_TG=c(466,493)))
-anchors$T2DM <- list(protein=rbind(CTSB=c(158,219),TSPAN8=c(482,182),RALY=c(474,261),PAM=c(377,176),NOTCH2=c(285,244)),
- nmr=rbind(VLDL_size=c(478,504),Unsaturation=c(188,489),MUFA=c(322,476),Glucose=c(310,534),GlycA=c(428,410)))
+anchors$T2DM <- list(
+  protein=rbind(CTSB=c(156,226),TSPAN8=c(407,121),RALY=c(474,261),PAM=c(353,160),NOTCH2=c(268,191)),
+  nmr=rbind(VLDL_size=c(478,444),Unsaturation=c(182,378),MUFA=c(321,478),Glucose=c(478,390),GlycA=c(360,533)))
 
 # Reference label positions in native panel space. A label is retained only
 # when its association still satisfies the display rule.
@@ -227,6 +239,14 @@ label_layer <- function(k,lab,upper,xcap,ymax) {
     a$lx <- (xy[,1]-322.5)*xcap*1.1/216
     a$ly <- if(upper)(302-xy[,2])/216*ymax else (xy[,2]-353)/216*ymax
     b <- a
+    # Route the TSPAN8 leader around the adjacent RALY point.
+    if(k=='T2DM' && upper){
+      idx <- which(a$feature=='TSPAN8')
+      extra <- a[idx,]
+      extra$effect <- b$lx[idx] <- a$effect[idx]
+      extra$p_plot <- b$ly[idx] <- (302-236)/216*ymax
+      b <- rbind(b,extra)
+    }
     if(k=='CAD' && !upper){
       idx <- which(a$feature=='L_HDL_CE')
       extra <- a[idx,]
@@ -245,6 +265,7 @@ label_layer <- function(k,lab,upper,xcap,ymax) {
 
 panel <- function(k,d,xcap,upper=TRUE) {
     cap <- if(upper && k %in% c("egfr","uacr","slope")) 100 else 300
+    if(k=="T2DM") cap <- Inf
     d$p_plot <- pmin(d$score,cap)
     # Check that the x-axis contains every effect estimate.
     stopifnot(max(abs(d$effect))<=xcap)
@@ -273,7 +294,8 @@ panel <- function(k,d,xcap,upper=TRUE) {
       g <- g + scale_x_continuous(position="top") +
         coord_cartesian(xlim=c(-xcap,xcap),ylim=c(0,y_max))
     } else {
-      g <- g + scale_y_reverse() + coord_cartesian(xlim=c(-xcap,xcap),ylim=c(y_max,0))
+      breaks <- if(k=="T2DM") seq(0,ceiling(y_max/500)*500,500) else waiver()
+      g <- g + scale_y_reverse(breaks=breaks) + coord_cartesian(xlim=c(-xcap,xcap),ylim=c(y_max,0))
     }
     g
 }
@@ -281,7 +303,7 @@ create_miami <- function(k) {
     p <- load_panel(k,"proteomics")
     m <- load_panel(k,"metabolomics")
     # Set axis limits by panel.
-    xcap <- switch(k,slope=c(.2,.4),event=c(.7,.4),CAD=c(.5,.5),T2DM=c(.5,.5),BMI=c(.9,2.2),TG=c(.65,1.0),HDL=c(.7,.5),LDL=c(.5,.8),SBP=c(4.8,4.8),DBP=c(4,4),egfr=c(11.5,11.5),uacr=c(14.5,14.5))
+    xcap <- switch(k,slope=c(.2,.4),event=c(.7,.4),CAD=c(.5,.5),T2DM=c(1,1),BMI=c(.9,2.2),TG=c(.65,1.0),HDL=c(.7,.5),LDL=c(.5,.8),SBP=c(4.8,4.8),DBP=c(4,4),egfr=c(11.5,11.5),uacr=c(14.5,14.5))
     prot <- panel(k,p,xcap[1],TRUE)
     meta <- panel(k,m,xcap[2],FALSE)
     dirs <- switch(k,slope=c("Faster Decline","Slower Decline"),event=c("Lower Risk","Higher Risk"),CAD=c("Lower Risk","Higher Risk"),T2DM=c("Lower Risk","Higher Risk"),c("Lower","Higher"))
