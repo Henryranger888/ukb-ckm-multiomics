@@ -206,7 +206,7 @@ class Kidney(unittest.TestCase):
         y, e = kidney.build(base, gp, records)
         self.assertEqual(y.index.tolist(), [0])
         self.assertTrue(y.loc[0, "combined_both"])
-        self.assertEqual(e.event.tolist(), [1, 1, 0, 0, 0])
+        self.assertEqual(e.event.to_dict(), {0: 1, 1: 1, 3: 0, 4: 0})
         self.assertEqual(e.loc[3, "days"], 335)
 
     def test_primary_care_and_baseline_urine(self):

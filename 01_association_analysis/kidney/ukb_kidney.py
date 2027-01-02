@@ -127,7 +127,7 @@ def events(base, gp, records, pre_filter=False):
     decline = first(labs[labs.egfr_cr.le(0.60 * labs.id.map(cr_only))])
     codes = clinical_codes(records)
     prior = first(codes[codes.date.le(codes.id.map(base.baseline_date))])
-    incident = first(codes[in_window(codes)])
+    incident = first(codes[codes.date.gt(codes.id.map(base.baseline_date)) & codes.date.le(codes.id.map(end))])
     outcome = earliest(decline, incident)
     contact = earliest(base.contact_date.where(base.contact_date.gt(base.baseline_date)),
                        base.death_date, first(labs), incident)
